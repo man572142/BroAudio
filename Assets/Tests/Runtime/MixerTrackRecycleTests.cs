@@ -11,8 +11,8 @@ namespace Ami.BroAudio.Tests
 {
 #if !UNITY_WEBGL
     /// <summary>
-    /// A recycled mixer track must return to the pool muted (SilenceTrackBeforeReturn): tracks are shared across
-    /// audio types, so the next borrower would otherwise be heard at the previous sound's level.
+    /// A recycled mixer track must return to the pool at 0 dB with its send muted (ResetTrackBeforeReturn): the
+    /// player's level lives on its AudioSource, so a borrower needing no boost changes no mixer level at its onset.
     /// <para>
     /// Both tests rely on the pool being LIFO and on the base fixture draining every player, so the only track
     /// returned is the test's own. No tracks on WebGL.
@@ -21,7 +21,7 @@ namespace Ami.BroAudio.Tests
     public class MixerTrackRecycleTests : BroAudioTestFixture
     {
         [UnityTest]
-        public IEnumerator Recycle_SilencesTheReturnedTrack_AndTheNextPlayTakesThatSameTrack()
+        public IEnumerator Recycle_ReturnsTheTrackAtFullVolume_AndTheNextPlayTakesThatSameTrack()
         {
             AudioMixer mixer = SoundManager.Instance.AudioMixer;
             SoundID firstId = NewSound("TrackRecycleSfx1", BroAudioType.SFX, NewClip(3f));
@@ -32,17 +32,19 @@ namespace Ami.BroAudio.Tests
             AudioMixerGroup track = HeldGenericTrack(firstInstance);
             string trackName = track.name;
 
-            // The level is on the track before the recycle, so reading it muted afterwards is the recycle's doing.
-            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
-                $"Precondition: a full-volume player should hold its level on {trackName}.");
+            // A boost puts the track off 0 dB, so reading 0 dB afterwards is the recycle's doing.
+            first.SetVolume(AudioConstant.MaxVolume, 0f);
+            yield return WaitFrames(1);
+            Assert.AreEqual(AudioConstant.MaxDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
+                $"Precondition: a boosted player should carry its boost on {trackName}.");
 
             BroAudio.Stop(firstId, 0f);
             yield return WaitForRecycle(first, "the first player to be recycled");
 
             Assert.IsFalse(firstInstance.GetComponent<AudioSource>().outputAudioMixerGroup,
                 "A recycled player must let go of its track.");
-            Assert.AreEqual(AudioConstant.MinDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
-                $"{trackName} should go back to the pool muted, so its next borrower does not start at the previous sound's level.");
+            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
+                $"{trackName} should go back to the pool at 0 dB, so its next borrower does not start at the previous sound's boost.");
 
             SoundID secondId = NewSound("TrackRecycleSfx2", BroAudioType.SFX, NewClip(3f));
             IAudioPlayer second = BroAudio.Play(secondId);
@@ -53,11 +55,11 @@ namespace Ami.BroAudio.Tests
                 $"The track pool is LIFO and this test returned the only track, so the next Play() should take " +
                 $"{trackName} again; it took {secondTrack.name}.");
             Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
-                $"The next borrower should claim {trackName} at its own level.");
+                $"A full-volume borrower should find {trackName} already at 0 dB.");
         }
 
         [UnityTest]
-        public IEnumerator Recycle_WhileRoutedThroughTheEffectSend_ReturnsTheTrackWithBothTrackAndSendMuted()
+        public IEnumerator Recycle_WhileRoutedThroughTheEffectSend_ReturnsTheTrackAtFullVolumeWithTheSendMuted()
         {
             AudioMixer mixer = SoundManager.Instance.AudioMixer;
 
@@ -82,11 +84,11 @@ namespace Ami.BroAudio.Tests
             BroAudio.Stop(firstId, 0f);
             yield return WaitForRecycle(first, "the first player to be recycled");
 
-            // ResetEffect mutes the send and clears the effect flags; SilenceTrackBeforeReturn then mutes the dry track.
+            // ResetEffect mutes the send and clears the effect flags; ResetTrackBeforeReturn then restores the dry track.
             Assert.AreEqual(AudioConstant.MinDecibelVolume, ReadDb(mixer, sendName), DecibelTolerance,
                 $"{sendName} should go back to the pool muted, so the track's next borrower is not heard through a stale send.");
-            Assert.AreEqual(AudioConstant.MinDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
-                $"{trackName} should go back to the pool muted.");
+            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
+                $"{trackName} should go back to the pool at 0 dB.");
 
             // The effect is still set, so the next borrower must get the same split as the first.
             SoundID secondId = NewSound("SendRecycleSfx2", BroAudioType.SFX, NewClip(3f));

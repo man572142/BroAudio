@@ -12,8 +12,8 @@ namespace Ami.BroAudio.Tests
 {
     /// <summary>
     /// Edges of otherwise-covered behaviors: the far side of the comb-filtering window, a pause that outlasts
-    /// what was left of the clip, a looping entity with a clip Delay, and the one place BroAudio drives
-    /// <c>AudioSource.volume</c> at all - a player with no mixer track.
+    /// what was left of the clip, a looping entity with a clip Delay, and where a player's level lands -
+    /// <c>AudioSource.volume</c> with or without a mixer track.
     /// </summary>
     public class PlaybackEdgeCaseTests : BroAudioTestFixture
     {
@@ -141,10 +141,10 @@ namespace Ami.BroAudio.Tests
 
 #if !UNITY_WEBGL
         #region AudioSource.volume
-        // UpdateVolume writes dB to the mixer track and falls back to AudioSource.volume (linear, clamped to
-        // [0, 1]) only without a track; a dominator past pool capacity is the cheapest trackless player.
+        // UpdateVolume puts the linear level (clamped to [0, 1]) on AudioSource.volume whether or not the player
+        // holds a track; the track carries only a boost. A dominator past pool capacity is the cheapest trackless player.
         [UnityTest]
-        public IEnumerator SetVolume_LeavesARoutedPlayersAudioSourceVolumeAtFull_ButAnUnroutedPlayerTakesTheLinearValue()
+        public IEnumerator SetVolume_PutsTheLinearValueOnTheAudioSource_RoutedOrNot()
         {
             const float TargetVolume = 0.5f;
 
@@ -173,10 +173,10 @@ namespace Ami.BroAudio.Tests
             yield return WaitFrames(1);
 
             Assert.AreEqual(TargetVolume, routed.GetVolume(), LinearTolerance);
-            Assert.AreEqual(AudioConstant.FullVolume, routed.AudioSource.volume, LinearTolerance,
-                "A routed player's loudness lives on its mixer track; its AudioSource.volume is never written.");
+            Assert.AreEqual(TargetVolume, routed.AudioSource.volume, LinearTolerance,
+                "A routed player's level at or below full volume lives on its AudioSource.");
             Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(routed.AudioSource.outputAudioMixerGroup.name, out float trackDb));
-            Assert.AreEqual(TargetVolume.ToDecibel(), trackDb, DecibelTolerance, "The routed player's volume is on its track, in decibels.");
+            Assert.AreEqual(AudioConstant.FullDecibelVolume, trackDb, DecibelTolerance, "Without a boost the routed player's track stays at 0 dB.");
 
             Assert.AreEqual(TargetVolume, unrouted.GetVolume(), LinearTolerance);
             Assert.AreEqual(TargetVolume, unrouted.AudioSource.volume, LinearTolerance,

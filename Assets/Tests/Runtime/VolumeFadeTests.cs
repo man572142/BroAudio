@@ -34,12 +34,6 @@ namespace Ami.BroAudio.Tests
         private const float MidFadeFloor = 0.25f;
         private const float MidFadeCeiling = 0.9f;
 
-        /// <summary>
-        /// 20*Log10(0.2), inside the mixer's [-80, 20] clamp. A literal, not ToDecibel(), so the expectation
-        /// cannot move with the code under test.
-        /// </summary>
-        private const float FadedTargetDecibel = -13.98f;
-
         /// <summary>Polls this close to the target before the exact-value assertion; Fader.Complete then lands it exactly.</summary>
         private const float ArrivalEpsilon = 0.001f;
 
@@ -58,11 +52,8 @@ namespace Ami.BroAudio.Tests
             yield return WaitForPlaybackStart(player);
             Assert.AreEqual(AudioConstant.FullVolume, player.GetVolume(), LinearTolerance,
                 "A freshly played default entity should start at full linear volume, which is the origin this ramp is measured from.");
-            Assert.IsNotNull(player.AudioSource.outputAudioMixerGroup, "The player must hold a pooled track for its volume parameter to be exposed.");
-            string trackParaName = player.AudioSource.outputAudioMixerGroup.name;
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(trackParaName, out float startDecibel));
-            Assert.AreEqual(AudioConstant.FullDecibelVolume, startDecibel, DecibelTolerance,
-                "Full linear volume is 0dB on the player's own track - the mixer-side origin of the ramp below.");
+            Assert.AreEqual(AudioConstant.FullVolume, player.AudioSource.volume, LinearTolerance,
+                "Full linear volume is 1 on the player's AudioSource - the applied origin of the ramp below.");
 
             BroAudio.SetVolume(BroAudioType.SFX, FadedTargetVolume, FadeDownDuration);
 
@@ -81,20 +72,18 @@ namespace Ami.BroAudio.Tests
             Assert.Less(midVolume, MidFadeCeiling,
                 "Mid-fade the live player should already be well below full volume - a read near 1 means the per-type fade never started.");
 
-            // No timing margin needed: Fader.Update writes Current and the mixer in one pass. Rules out a
-            // dB-space ramp and a mixer write only at completion (0dB here). Not via the ToDecibel() under test.
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(trackParaName, out float midDecibel));
-            Assert.AreEqual(20f * Mathf.Log10(midVolume), midDecibel, DecibelTolerance,
-                "Every frame of the ramp must reach the track's exposed mixer parameter as the decibel conversion of that frame's linear value.");
+            // No timing margin needed: Fader.Update writes Current and the AudioSource in one pass. Rules out a
+            // write only at completion (1 here).
+            Assert.AreEqual(midVolume, player.AudioSource.volume, LinearTolerance,
+                "Every frame of the ramp must reach the AudioSource as that frame's linear value.");
 
             yield return WaitUntilOrTimeout(() => player.GetVolume() <= FadedTargetVolume + ArrivalEpsilon,
                 "the per-type fade to reach its target volume", FadeDownDuration + ArrivalSlack);
             Assert.IsTrue(player.IsPlaying, "The player must still be live at the end of the ramp - a recycled handle reads 0 volume, which would satisfy the poll above for the wrong reason.");
             Assert.AreEqual(FadedTargetVolume, player.GetVolume(), LinearTolerance,
                 "Fader.Complete should land the live player exactly on the target once the fade time elapses.");
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(trackParaName, out float endDecibel));
-            Assert.AreEqual(FadedTargetDecibel, endDecibel, DecibelTolerance,
-                "The faded-to value must reach the track's exposed mixer parameter in decibels - GetVolume() alone is only the input to that write.");
+            Assert.AreEqual(FadedTargetVolume, player.AudioSource.volume, LinearTolerance,
+                "The faded-to value must reach the AudioSource - GetVolume() alone is only the input to that write.");
 
             // Unlike the master fade (TEST_FINDINGS #51), a zero-fade SetVolume on a Fader cancels its ramp.
             BroAudio.SetVolume(BroAudioType.SFX, AudioConstant.FullVolume, 0f);
@@ -146,11 +135,8 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(fadeUpTarget, player.GetVolume(), LinearTolerance,
                 "The handle's fade should land exactly on its target.");
 
-            // 20*Log10(0.8) = -1.94dB, written as a literal for the same reason as FadedTargetDecibel.
-            Assert.IsNotNull(player.AudioSource.outputAudioMixerGroup, "The player must still hold a pooled track for its volume parameter to be exposed.");
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(player.AudioSource.outputAudioMixerGroup.name, out float endDecibel));
-            Assert.AreEqual(-1.94f, endDecibel, DecibelTolerance,
-                "The faded-to value must reach the track's exposed mixer parameter in decibels.");
+            Assert.AreEqual(fadeUpTarget, player.AudioSource.volume, LinearTolerance,
+                "The faded-to value must reach the AudioSource.");
         }
 
         [UnityTest]

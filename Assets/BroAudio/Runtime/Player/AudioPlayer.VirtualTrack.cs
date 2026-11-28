@@ -80,8 +80,18 @@ namespace Ami.BroAudio.Runtime
             AudioTrack = track;
             _trackReleasedByVirtual = false;
 
-            // Hand loudness control back to the mixer track by restoring the source to full volume.
-            AudioSource.volume = AudioConstant.FullVolume;
+            if (LabSplitVolume)
+            {
+                if (IsUsingTrackEffect)
+                {
+                    track.audioMixer.SafeSetFloat(GetCurrentTrackName(), AudioConstant.MinDecibelVolume);
+                }
+            }
+            else
+            {
+                // Hand loudness control back to the mixer track by restoring the source to full volume.
+                AudioSource.volume = AudioConstant.FullVolume;
+            }
 
             // _mixerDecibelVolume is UnSet, so UpdateVolume recomputes from the faders and writes
             // to VolumeParaName, which routes to the send param automatically when effects are

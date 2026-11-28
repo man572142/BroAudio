@@ -97,7 +97,12 @@ namespace Ami.BroAudio.Runtime
             UpdateWebGLVolume();
 #else
             float vol = _clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current;
-            if (!TrySetMixerDecibelVolume(vol.ToDecibel()))
+            if (LabSplitVolume)
+            {
+                AudioSource.volume = vol.ClampNormalize();
+                TrySetMixerDecibelVolume(Mathf.Max(vol, AudioConstant.FullVolume).ToDecibel());
+            }
+            else if (!TrySetMixerDecibelVolume(vol.ToDecibel()))
             {
                 AudioSource.volume = vol.ClampNormalize();
             }
@@ -140,7 +145,7 @@ namespace Ami.BroAudio.Runtime
         /// </summary>
         private void SilenceTrackBeforeReturn(AudioMixer mixer)
         {
-            mixer.SafeSetFloat(GetCurrentTrackName(), AudioConstant.MinDecibelVolume);
+            mixer.SafeSetFloat(GetCurrentTrackName(), LabSplitVolume ? AudioConstant.FullDecibelVolume : AudioConstant.MinDecibelVolume);
             if (IsUsingTrackEffect)
             {
                 mixer.SafeSetFloat(GetSendParaName(), AudioConstant.MinDecibelVolume);

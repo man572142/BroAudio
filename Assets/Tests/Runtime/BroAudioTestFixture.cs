@@ -37,6 +37,9 @@ namespace Ami.BroAudio.Tests
 
         private static AudioListener _listener;
 
+        /// <summary>The run-wide listener; a component with OnAudioFilterRead on its GameObject hears the final mix.</summary>
+        protected static AudioListener Listener => _listener;
+
         private readonly List<UnityEngine.Object> _createdObjects = new List<UnityEngine.Object>();
         private readonly List<Action<IAudioPlayer>> _bgmSubscriptions = new List<Action<IAudioPlayer>>();
         private string _settingSnapshot;
