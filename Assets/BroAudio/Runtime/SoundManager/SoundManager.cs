@@ -425,6 +425,7 @@ namespace Ami.BroAudio.Runtime
         void IAudioMixerPool.ReturnPlayer(AudioPlayer player)
         {
             RemoveFromPreventer(player);
+            _pendingPlays.Remove(player);
             _audioPlayerPool.Recycle(player);
         }
 

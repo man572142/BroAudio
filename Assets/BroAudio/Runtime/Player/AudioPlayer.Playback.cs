@@ -38,7 +38,7 @@ namespace Ami.BroAudio.Runtime
 
         public void Play()
         {
-            if (IsStopping || IsPausedBeforeStart || _pref.ScheduledStartTime > 0 || !ID.IsValid())
+            if (IsStopping || IsPausedBeforeStart || _pref.ScheduledStartTime > 0)
             {
                 return;
             }
