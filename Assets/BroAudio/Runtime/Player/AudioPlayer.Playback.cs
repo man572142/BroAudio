@@ -3,6 +3,7 @@ using System.Collections;
 using Ami.BroAudio.Data;
 using Ami.Extension;
 using UnityEngine;
+using UnityEngine.Audio;
 using static Ami.BroAudio.Utility;
 
 namespace Ami.BroAudio.Runtime
@@ -165,6 +166,9 @@ namespace Ami.BroAudio.Runtime
             if (!HasStartedPlaying)
             {
                 PlaybackStartingTime = TimeExtension.UnscaledCurrentFrameBeganTime;
+#if !UNITY_WEBGL
+                _onsetFrame = Time.frameCount;
+#endif
                 _onStart?.Invoke(this);
                 _onStart = null;
                 _onUpdate?.Invoke(this);
@@ -256,16 +260,18 @@ namespace Ami.BroAudio.Runtime
             }
 
 #if !UNITY_WEBGL
-            AudioTrack = Mixer.GetTrack(TrackType);
+            EffectType effect = IsDominator ? EffectType.None : audioTypePref.EffectType;
+            AudioMixerGroup track = Mixer.GetTrack(TrackType, effect != EffectType.None, out bool isTrackEffectRouted);
+            AudioTrack = track;
+            if (track)
+            {
+                CurrentActiveTrackEffects |= effect;
+                MatchTrackRouting(track.audioMixer, isTrackEffectRouted);
+            }
             // Claim the borrowed track at our own level before anything can start the source: SetupClipVolume
             // is the next write, and it's deferred past a music transition (and past PlayScheduled).
             UpdateVolume(true);
 #endif
-
-            if (!IsDominator)
-            {
-                SetTrackEffect(audioTypePref.EffectType, SetEffectMode.Add);
-            }
         }
         
         private void SetupClipVolume()
@@ -563,7 +569,6 @@ namespace Ami.BroAudio.Runtime
             AudioSource.clip = null;
             _clip = null;
             ResetSpatial();
-            ResetEffect();
             
             _onEnd?.Invoke(ID);
             _onEnd = null;

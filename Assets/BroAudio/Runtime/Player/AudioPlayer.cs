@@ -50,7 +50,7 @@ namespace Ami.BroAudio.Runtime
                         "The audio player is not playing! Please consider accessing the AudioSource via OnStart() or OnUpdate() methods.");
                     return Empty.AudioSource;
                 }
-                _proxy ??= new AudioSourceProxy(AudioSource);
+                _proxy ??= new AudioSourceProxy(AudioSource, OnProxyVolumeModified);
                 return _proxy as IAudioSourceProxy;
             }
         }
@@ -223,22 +223,22 @@ namespace Ami.BroAudio.Runtime
             }
         }
 
-        private void ResetEffect()
+        /// <summary>
+        /// Routes a borrowed track the way this player needs it when the track rests the other way: mutes the channel
+        /// the player doesn't use, and leaves the one it uses for the next volume write.
+        /// </summary>
+        private void MatchTrackRouting(AudioMixer mixer, bool isTrackEffectRouted)
         {
-            if(IsUsingTrackEffect && TryGetMixerAndTrack(out var mixer, out _))
+            if (IsUsingTrackEffect != isTrackEffectRouted)
             {
-                mixer.SafeSetFloat(GetSendParaName(), AudioConstant.MinDecibelVolume);
+                mixer.SafeSetFloat(IsUsingTrackEffect ? GetCurrentTrackName() : GetSendParaName(), AudioConstant.MinDecibelVolume);
             }
-            CurrentActiveTrackEffects = EffectType.None;
         }
 
         private string GetSendParaName()
         {
-            if(IsUsingTrackEffect)
-            {
-                _sendParaName ??= GetCurrentTrackName() + EffectParaNameSuffix;
-            }
-            return _sendParaName ?? string.Empty;
+            _sendParaName ??= GetCurrentTrackName() + EffectParaNameSuffix;
+            return _sendParaName;
         }
 
         private string GetCurrentTrackName()

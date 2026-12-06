@@ -56,12 +56,9 @@ namespace Ami.BroAudio.Runtime
                 return;
             }
 
-            SilenceTrackBeforeReturn(mixer);
-            Mixer?.ReturnTrack(AudioTrackType.Generic, track);
-            // Once unrouted (no mixer group), the source plays at AudioSource.volume directly to the
-            // listener. We normally keep that at full and drive loudness via the track, so preserve
-            // the player's real computed level here to avoid a full-volume blip while released.
-            AudioSource.volume = (_clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current).ClampNormalize();
+            ResetTrackBeforeReturn(mixer);
+            Mixer?.ReturnTrack(AudioTrackType.Generic, track, RestsEffectRouted);
+            AudioSource.volume = UnroutedSourceLevel;
             AudioTrack = null;
             _trackReleasedByVirtual = true;
             _virtualElapsed = 0f;
@@ -69,7 +66,7 @@ namespace Ami.BroAudio.Runtime
 
         private void ReacquireVirtualTrack()
         {
-            var track = Mixer.GetTrack(AudioTrackType.Generic);
+            var track = Mixer.GetTrack(AudioTrackType.Generic, IsUsingTrackEffect, out bool isTrackEffectRouted);
             if (track == null)
             {
                 // Pool still exhausted; stay released and retry next frame. The source remains
@@ -80,12 +77,19 @@ namespace Ami.BroAudio.Runtime
             AudioTrack = track;
             _trackReleasedByVirtual = false;
 
-            // Hand loudness control back to the mixer track by restoring the source to full volume.
-            AudioSource.volume = AudioConstant.FullVolume;
+            if (_proxyVolume.HasValue)
+            {
+                AudioSource.volume = _proxyVolume.Value;
+            }
+            else
+            {
+                // The source already carries the level, and a track at rest adds nothing: keep it as the anchor.
+                SetSourceAnchor(ToAnchor(AudioSource.volume));
+            }
+            MatchTrackRouting(track.audioMixer, isTrackEffectRouted);
 
             // _mixerDecibelVolume is UnSet, so UpdateVolume recomputes from the faders and writes
-            // to VolumeParaName, which routes to the send param automatically when effects are
-            // active, restoring both volume and effect routing on the (possibly different) track.
+            // to VolumeParaName, which routes to the send param automatically when effects are active.
             UpdateVolume();
         }
     }

@@ -14,6 +14,7 @@ never reuses it; numbers up to 73 are retired.
 | 53 | Easing | A fade's last frame could stop short of its target, or write NaN to the mixer | pending |
 | 60 | Playback / Validation | Playing on a null or destroyed follow target threw a raw NullReferenceException | pending |
 | 69 | Editor / Core data | A corrupted legacy core-data file threw out of user-data generation | pending |
+| 74 | Volume / Mixer | From Unity 6.6, a sound's attack could be swallowed when its pooled mixer track changed level as it started | pending |
 
 ---
 
@@ -66,3 +67,15 @@ generation stopped.
 
 **How it's fixed:** A parse error logs a warning and returns false, so generation falls back to the default
 output path.
+
+## 74. Sharp attacks were swallowed on Unity 6.6
+
+**What was wrong:** BroAudio set each sound's level on the pooled mixer track it borrowed, in the same frame the
+sound started. From Unity 6.6 the mixer fades a track's level in over a few milliseconds instead of jumping,
+so a sound whose energy sits in its first moments (a hit, a click, a footstep) lost most of its attack.
+Effect sends fade the same way on every Unity version, so sounds played with a track effect lost theirs too.
+
+**How it's fixed:** A sound's starting level now goes on its AudioSource, which applies it exactly when the
+sound starts, and only later volume changes move the track. Idle tracks wait at full level, already routed
+the way their last sound used them, so a new sound rarely needs to change its track as it starts. A volume
+written through `IAudioPlayer.AudioSource` still multiplies the sound's level, as before.

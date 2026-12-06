@@ -18,8 +18,10 @@ namespace Ami.Extension
             {
                 _isVolumeModified = true;
                 _source.volume = value;
+                OnVolumeModified();
             }
         }
+        partial void OnVolumeModified();
 
         private bool _isPitchModified = false;
         public float pitch

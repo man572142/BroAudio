@@ -6,8 +6,11 @@ namespace Ami.BroAudio.Runtime
 {
     public interface IAudioMixerPool
     {
-        internal AudioMixerGroup GetTrack(AudioTrackType trackType);
-        internal void ReturnTrack(AudioTrackType trackType, AudioMixerGroup track);
+        /// <param name="preferEffectRouted">Prefer an idle track that rests effect-routed (dry muted, send open).</param>
+        /// <param name="isEffectRouted">Whether the returned track rests effect-routed.</param>
+        internal AudioMixerGroup GetTrack(AudioTrackType trackType, bool preferEffectRouted, out bool isEffectRouted);
+        /// <param name="isEffectRouted">Whether the track was reset to rest effect-routed.</param>
+        internal void ReturnTrack(AudioTrackType trackType, AudioMixerGroup track, bool isEffectRouted);
         internal void ReturnPlayer(AudioPlayer player);
         
         /// <summary>

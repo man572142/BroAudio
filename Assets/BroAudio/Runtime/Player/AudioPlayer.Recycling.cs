@@ -42,13 +42,15 @@ namespace Ami.BroAudio.Runtime
             
             if (TryGetMixerAndTrack(out var mixer, out var track))
             {
-                SilenceTrackBeforeReturn(mixer);
-                Mixer?.ReturnTrack(TrackType, track);
+                ResetTrackBeforeReturn(mixer);
+                Mixer?.ReturnTrack(TrackType, track, RestsEffectRouted);
             }
             TrackType = AudioTrackType.Generic;
+            CurrentActiveTrackEffects = EffectType.None;
 #if !UNITY_WEBGL
             _trackReleasedByVirtual = false;
             _virtualElapsed = 0f;
+            ResetSourceAnchor();
 #endif
             Mixer?.ReturnPlayer(this);
 
