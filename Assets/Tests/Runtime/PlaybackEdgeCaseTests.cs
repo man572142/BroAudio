@@ -12,8 +12,8 @@ namespace Ami.BroAudio.Tests
 {
     /// <summary>
     /// Edges of otherwise-covered behaviors: the far side of the comb-filtering window, a pause that outlasts
-    /// what was left of the clip, a looping entity with a clip Delay, and the one place BroAudio drives
-    /// <c>AudioSource.volume</c> at all - a player with no mixer track.
+    /// what was left of the clip, a looping entity with a clip Delay, and where a player's level lands with and
+    /// without a mixer track.
     /// </summary>
     public class PlaybackEdgeCaseTests : BroAudioTestFixture
     {
@@ -141,10 +141,11 @@ namespace Ami.BroAudio.Tests
 
 #if !UNITY_WEBGL
         #region AudioSource.volume
-        // UpdateVolume writes dB to the mixer track and falls back to AudioSource.volume (linear, clamped to
-        // [0, 1]) only without a track; a dominator past pool capacity is the cheapest trackless player.
+        // A routed player's level is AudioSource.volume (fixed once its voice starts) times its track; a player
+        // with no track carries the linear level (clamped to [0, 1]) on AudioSource.volume alone. A dominator past
+        // pool capacity is the cheapest trackless player.
         [UnityTest]
-        public IEnumerator SetVolume_LeavesARoutedPlayersAudioSourceVolumeAtFull_ButAnUnroutedPlayerTakesTheLinearValue()
+        public IEnumerator SetVolume_AfterStart_MovesARoutedPlayersTrack_ButAnUnroutedPlayersAudioSource()
         {
             const float TargetVolume = 0.5f;
 
@@ -174,13 +175,55 @@ namespace Ami.BroAudio.Tests
 
             Assert.AreEqual(TargetVolume, routed.GetVolume(), LinearTolerance);
             Assert.AreEqual(AudioConstant.FullVolume, routed.AudioSource.volume, LinearTolerance,
-                "A routed player's loudness lives on its mixer track; its AudioSource.volume is never written.");
+                "A routed player's AudioSource holds its starting level once the voice has started.");
             Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(routed.AudioSource.outputAudioMixerGroup.name, out float trackDb));
-            Assert.AreEqual(TargetVolume.ToDecibel(), trackDb, DecibelTolerance, "The routed player's volume is on its track, in decibels.");
+            Assert.AreEqual(-6.02f, trackDb, DecibelTolerance, "The routed player's change is on its track, in decibels (20*Log10(0.5)).");
 
             Assert.AreEqual(TargetVolume, unrouted.GetVolume(), LinearTolerance);
             Assert.AreEqual(TargetVolume, unrouted.AudioSource.volume, LinearTolerance,
                 "An unrouted player's AudioSource.volume carries the linear product itself, not its decibel value.");
+        }
+
+        // A volume written through the IAudioPlayer.AudioSource proxy owns AudioSource.volume and multiplies the
+        // player's level, which then lies wholly on the track.
+        [UnityTest]
+        public IEnumerator AudioSourceVolume_WrittenThroughTheProxy_MultipliesARoutedPlayersLevel()
+        {
+            const float StartVolume = 0.8f;
+            const float ProxyVolume = 0.5f;
+            const float TargetVolume = 0.4f;
+
+            IAudioPlayer player = BroAudio.Play(NewSound("ProxyVolumeSfx", BroAudioType.SFX, NewClip(4f)));
+            player.SetVolume(StartVolume, 0f);
+            yield return WaitForPlaybackStart(player, "the routed player to start");
+            Assert.IsNotNull(player.AudioSource.outputAudioMixerGroup, "Precondition: the SFX player holds a generic track.");
+
+            player.AudioSource.volume = ProxyVolume;
+            Assert.AreEqual(ProxyVolume * StartVolume, AppliedLevel(player), LinearTolerance,
+                "The written volume multiplies the player's level rather than replacing its starting level.");
+
+            player.SetVolume(TargetVolume, 0f);
+            yield return WaitFrames(1);
+
+            Assert.AreEqual(ProxyVolume, player.AudioSource.volume, LinearTolerance,
+                "A later SetVolume must not overwrite the volume written through the proxy.");
+            Assert.AreEqual(ProxyVolume * TargetVolume, AppliedLevel(player), LinearTolerance,
+                "The written volume multiplies the player's level.");
+        }
+
+        [UnityTest]
+        public IEnumerator AudioSourceVolume_WrittenThroughTheProxyOnASilentPlayer_StaysSilent()
+        {
+            IAudioPlayer player = BroAudio.Play(NewSound("SilentProxyVolumeSfx", BroAudioType.SFX, NewClip(4f)));
+            player.SetVolume(0f, 0f);
+            yield return WaitForPlaybackStart(player, "the silent player to start");
+            Assert.IsNotNull(player.AudioSource.outputAudioMixerGroup, "Precondition: the SFX player holds a generic track.");
+
+            player.AudioSource.volume = 0.5f;
+            yield return WaitFrames(1);
+
+            Assert.AreEqual(0f, AppliedLevel(player), LinearTolerance,
+                "A player at volume 0 must stay silent when the proxy writes its AudioSource.volume.");
         }
         #endregion
 #endif

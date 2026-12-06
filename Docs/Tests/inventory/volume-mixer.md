@@ -8,7 +8,8 @@ Volume composes at two levels: a linear product inside each player, and master v
   - `_clipVolume` is seeded at play start (`SetupClipVolume`) from `_clip.Volume * entity.GetMasterVolume()`; clip and entity volume are one fader from then on and cannot be told apart.
   - `_trackVolume` is set by `BroAudio.SetVolume(SoundID, ...)`, on active players of that ID only; nothing persists for later plays.
   - `_audioTypeVolume` is set by `BroAudio.SetVolume(BroAudioType, ...)`, which both stores `_audioTypePref[type].Volume` for future plays (applied in `PlayControl` unless `_audioTypeVolume.IsFading`) and pushes to live players of matching type.
-  - The product goes to the mixer track parameter in dB. With no mixer group (`TryGetMixerAndTrack` fails) it goes to `AudioSource.volume`, linear and outside the mixer, so master volume does not reach that voice.
+  - On a routed player the product is split: until the voice has started (and in the frame it starts), `AudioSource.volume` takes it clamped to 1 (the anchor) and the track takes the rest in dB, 0 dB unless boosted. After that the anchor holds and every change moves on the track as `(product / anchor)` in dB. A voice that starts silent (fade-in from 0) mutes its track, then raises the anchor once the mute has settled (`RaiseAnchor`); so does a raise past the track's +20 dB ceiling, in small steps. A volume written through the `IAudioPlayer.AudioSource` proxy owns `AudioSource.volume` and multiplies the product, which then lies wholly on the track.
+  - With no mixer group (`TryGetMixerAndTrack` fails) the product goes to `AudioSource.volume`, linear and outside the mixer, so master volume does not reach that voice.
 - **Master volume** (`SoundManager.SetMasterVolume`, also `BroAudio.SetVolume(vol)` and `SetVolume(BroAudioType.All, ...)`): writes the mixer's `BroName.MasterTrackName` parameter in dB. It is not a term in the player product, so `IAudioPlayer.GetVolume()` never reflects it.
 
 ### Master volume attenuates every voice
@@ -55,12 +56,12 @@ Volume composes at two levels: a linear product inside each player, and master v
 
 ### Virtual-track release keeps loudness continuous
 
-- **Behavior**: a player virtualized for `VirtualReleaseGracePeriod` returns its track (`ReleaseVirtualTrack`) and puts the current linear product on `AudioSource.volume`; on reacquire (`ReacquireVirtualTrack`) it resets `AudioSource.volume` to full and `UpdateVolume()` writes the mixer again.
+- **Behavior**: a player virtualized for `VirtualReleaseGracePeriod` returns its track (`ReleaseVirtualTrack`) and puts the current linear product on `AudioSource.volume`; on reacquire (`ReacquireVirtualTrack`) that source level becomes the anchor, and `UpdateVolume()` writes the rest (0 dB unless boosted) to the new track.
 - **Edge cases**: needs a genuinely virtualized voice (more voices than Max Real Voices), which is hard to force in a small scene.
 
 ### AudioSource.volume on routed vs unrouted players
 
-- **Observable**: after `SetVolume(0.5f, 0f)`, a routed player's `AudioSource.volume` stays 1 and its track reads `0.5f.ToDecibel()`; an unrouted player's `AudioSource.volume` reads `0.5`.
+- **Observable**: after the voice has started, `SetVolume(0.5f, 0f)` leaves a routed player's `AudioSource.volume` at its starting level (1) and its track reads `0.5f.ToDecibel()`; an unrouted player's `AudioSource.volume` reads `0.5`. A level set before the voice starts lands on `AudioSource.volume` with the track at 0 dB.
 
 ## Pitch
 
@@ -93,9 +94,9 @@ Volume composes at two levels: a linear product inside each player, and master v
 - **Behavior**: `SetupAudioTrack` → `Mixer.GetTrack(TrackType)`, Generic by default; `AsDominator()` switches `TrackType` to `Dominator` (a separate, smaller pool) before acquisition.
 - **Observable**: after start, `AudioSource.outputAudioMixerGroup` is non-null and names a Generic track.
 
-### Returned tracks go back to the right pool, silenced
+### Returned tracks go back to the right pool, at rest
 
-- **Behavior**: `IAudioMixerPool.ReturnTrack` recycles to the Generic or Dominator pool. `SilenceTrackBeforeReturn` first sets the track (and its send, if `IsUsingTrackEffect`) to `MinDecibelVolume`, so the next borrower does not inherit this player's level.
+- **Behavior**: `IAudioMixerPool.ReturnTrack` recycles to the Generic or Dominator pool. `ResetTrackBeforeReturn` first puts the track at rest: dry at 0 dB with the send muted, or, when the player was effect-routed, the dry track muted and the send at 0 dB. `AudioTrackObjectPool` remembers which idle tracks rest effect-routed, and `GetTrack` prefers one routed the way the borrower needs, so the borrower changes no mixer level at its onset. `SoundManager.RestIdleTracks` puts every idle track at rest once the mixer accepts `SetFloat` whatever level the mixer asset authors.
 - **Observable**: sequential plays past the pool size get reused groups, never null or a warning.
 
 ### A track effect moves volume to the send parameter

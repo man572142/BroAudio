@@ -12,8 +12,8 @@ namespace Ami.BroAudio.Tests
     /// Pins the authored clip-volume * MasterVolume product from <c>SetupClipVolume</c>, which entities
     /// elsewhere in the suite leave at 1 * 1.
     /// <para>
-    /// Don't assert on <c>AudioSource.volume</c>: with a pooled mixer track the volume goes to the mixer's
-    /// dB parameter and AudioSource.volume is never written, so it would pass whatever was computed.
+    /// A player's starting level lands on <c>AudioSource.volume</c> (linear) with its pooled track at 0 dB, and later
+    /// changes move on the track; the applied level is the product of the two.
     /// </para>
     /// </summary>
     public class AuthoredVolumeTests : BroAudioTestFixture
@@ -37,10 +37,10 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(ExpectedProduct, player.GetVolume(), LinearTolerance,
                 "A freshly played entity with a non-default authored clip volume and MasterVolume should read their product, not either factor alone or full volume.");
 
-            Assert.IsNotNull(player.AudioSource.outputAudioMixerGroup, "The player must hold a pooled track for its volume parameter to be exposed.");
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(player.AudioSource.outputAudioMixerGroup.name, out float db));
-            Assert.AreEqual(ExpectedProduct.ToDecibel(), db, DecibelTolerance,
-                "The authored clip*master product must reach the track's mixer parameter in decibels, not just IAudioPlayer.GetVolume()'s linear bookkeeping.");
+            Assert.AreEqual(ExpectedProduct, AppliedLevel(player), LinearTolerance,
+                "The authored clip*master product must reach the mix, not just IAudioPlayer.GetVolume()'s linear bookkeeping.");
+            Assert.AreEqual(ExpectedProduct, player.AudioSource.volume, LinearTolerance,
+                "A starting level at or below full volume belongs on the AudioSource, which applies it exactly at the voice's onset.");
         }
 
         [UnityTest]
@@ -70,10 +70,10 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(AuthoredProduct * 0.4f * 0.7f, player.GetVolume(), LinearTolerance,
                 "Per-BroAudioType volume must further multiply the same running product, authored volume included.");
 
-            Assert.IsNotNull(player.AudioSource.outputAudioMixerGroup, "The player must still hold a pooled track for its volume parameter to be exposed.");
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(player.AudioSource.outputAudioMixerGroup.name, out float db));
-            Assert.AreEqual((AuthoredProduct * 0.4f * 0.7f).ToDecibel(), db, DecibelTolerance,
-                "The composed authored*per-id*per-type product must reach the track's mixer parameter in decibels, not just IAudioPlayer.GetVolume()'s linear bookkeeping.");
+            Assert.AreEqual(AuthoredProduct * 0.4f * 0.7f, AppliedLevel(player), LinearTolerance,
+                "The composed authored*per-id*per-type product must reach the mix, not just IAudioPlayer.GetVolume()'s linear bookkeeping.");
+            Assert.AreEqual(AuthoredProduct, player.AudioSource.volume, LinearTolerance,
+                "Changes after the voice has started move on the track; the AudioSource holds the starting level.");
         }
     }
 }
