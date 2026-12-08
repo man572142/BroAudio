@@ -64,10 +64,6 @@ namespace Ami.Extension.Reflection
             public Type[] DependencyComponentTypes;
             public string InterfaceImplementation;
             public string ClassImplementation;
-            /// <summary>
-            /// Properties whose setter calls <c>partial void On&lt;Name&gt;Modified()</c>, for a hand-written partial to implement.
-            /// </summary>
-            public string[] NotifiedPropertyNames;
         }
 
         public static void GenerateModifierCode<T>(Parameters parameters, BindingFlags bindingFlags = PublicInstance, bool needEmpty = false, bool isEffectModifier = false, Comparison<PropertyInfo> orderBy = null) where T : Component
@@ -178,8 +174,7 @@ namespace Ami.Extension.Reflection
                 file.WriteLine();
                 foreach (var member in members)
                 {
-                    bool notify = parameters.NotifiedPropertyNames != null && Array.IndexOf(parameters.NotifiedPropertyNames, member.Name) >= 0;
-                    WriteGetterSetterBody(file, file.Indent, member, notify);
+                    WriteGetterSetterBody(file, file.Indent, member, GetDefaultValue(member, defaultValueMap));
                 }
 
                 if (isEffectModifier)
@@ -215,7 +210,7 @@ namespace Ami.Extension.Reflection
                 }
             }
 
-            static void WriteGetterSetterBody(CodeWriter file, string indent, MemberInfo member, bool notify)
+            static void WriteGetterSetterBody(CodeWriter file, string indent, MemberInfo member, string defaultValue = "default")
             {
                 if (!(member is PropertyInfo property))
                 {
@@ -230,8 +225,6 @@ namespace Ami.Extension.Reflection
                 string typeName = property.PropertyType.GetSimpleTypeName();
                 string varName = property.Name;
                 string varNameOfIsModified = $"_is{varName.ToPascal()}Modified";
-                string hookName = $"On{varName.ToPascal()}Modified";
-                string memberIndent = indent;
 
                 file.WriteLine(indent + $"private bool {varNameOfIsModified} = false;");
                 using (file.WriteBraces($"public {typeName} {varName}", ref indent))
@@ -241,15 +234,7 @@ namespace Ami.Extension.Reflection
                     {
                         file.WriteLine(indent + $"{varNameOfIsModified} = true;");
                         file.WriteLine(indent + $"_source.{varName} = value;");
-                        if (notify)
-                        {
-                            file.WriteLine(indent + $"{hookName}();");
-                        }
                     }
-                }
-                if (notify)
-                {
-                    file.WriteLine(memberIndent + $"partial void {hookName}();");
                 }
 
                 if (condition != null)

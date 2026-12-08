@@ -50,7 +50,7 @@ namespace Ami.BroAudio.Runtime
                         "The audio player is not playing! Please consider accessing the AudioSource via OnStart() or OnUpdate() methods.");
                     return Empty.AudioSource;
                 }
-                _proxy ??= new AudioSourceProxy(AudioSource, OnProxyVolumeModified);
+                _proxy ??= new AudioSourceProxy(AudioSource);
                 return _proxy as IAudioSourceProxy;
             }
         }

@@ -77,5 +77,4 @@ Effect sends fade the same way on every Unity version, so sounds played with a t
 
 **How it's fixed:** A sound's starting level now goes on its AudioSource, which applies it exactly when the
 sound starts, and only later volume changes move the track. Idle tracks wait at full level, already routed
-the way their last sound used them, so a new sound rarely needs to change its track as it starts. A volume
-written through `IAudioPlayer.AudioSource` still multiplies the sound's level, as before.
+the way their last sound used them, so a new sound rarely needs to change its track as it starts.

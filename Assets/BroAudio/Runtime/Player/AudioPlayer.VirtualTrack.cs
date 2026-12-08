@@ -77,15 +77,8 @@ namespace Ami.BroAudio.Runtime
             AudioTrack = track;
             _trackReleasedByVirtual = false;
 
-            if (_proxyVolume.HasValue)
-            {
-                AudioSource.volume = _proxyVolume.Value;
-            }
-            else
-            {
-                // The source already carries the level, and a track at rest adds nothing: keep it as the anchor.
-                SetSourceAnchor(ToAnchor(AudioSource.volume));
-            }
+            // The source already carries the level, and a track at rest adds nothing: keep it as the anchor.
+            SetSourceAnchor(ToAnchor(AudioSource.volume));
             MatchTrackRouting(track.audioMixer, isTrackEffectRouted);
 
             // _mixerDecibelVolume is UnSet, so UpdateVolume recomputes from the faders and writes

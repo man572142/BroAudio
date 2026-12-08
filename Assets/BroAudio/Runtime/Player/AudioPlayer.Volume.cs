@@ -45,12 +45,6 @@ namespace Ami.BroAudio.Runtime
         /// </summary>
         private float _sourceAnchor = AudioConstant.FullVolume;
 
-        /// <summary>
-        /// A volume written through <see cref="IAudioPlayer.AudioSource"/>: it owns <see cref="AudioSource"/>.volume
-        /// and multiplies the player's level, which then lies wholly on the track, so no anchor is kept. A write in the
-        /// frame the voice starts moves the track then, at the cost <see cref="_sourceAnchor"/> describes.
-        /// </summary>
-        private float? _proxyVolume = null;
         private int _onsetFrame = -1;
         private double _trackSettledDspTime = 0d;
         private Coroutine _anchorCoroutine = null;
@@ -150,12 +144,6 @@ namespace Ami.BroAudio.Runtime
                 return;
             }
 
-            if (_proxyVolume.HasValue)
-            {
-                TrySetMixerDecibelVolume(level.ToDecibel());
-                return;
-            }
-
             if (IsBeforeOnset)
             {
                 SetSourceAnchor(ToAnchor(level));
@@ -185,18 +173,9 @@ namespace Ami.BroAudio.Runtime
 #endif
         }
 
-        private void OnProxyVolumeModified()
-        {
-#if !UNITY_WEBGL
-            _proxyVolume = AudioSource.volume;
-            StopAnchorRoutine();
-            UpdateVolume(true);
-#endif
-        }
-
 #if !UNITY_WEBGL
         /// <summary>The source level of a player with no track, which plays straight to the listener.</summary>
-        private float UnroutedSourceLevel => (CurrentLevel * (_proxyVolume ?? AudioConstant.FullVolume)).ClampNormalize();
+        private float UnroutedSourceLevel => CurrentLevel.ClampNormalize();
 
         /// <summary>
         /// The source level that carries <paramref name="level"/>: clamped to full volume, and 0 below the mixer's
@@ -256,7 +235,7 @@ namespace Ami.BroAudio.Runtime
 
         private bool TryStepAnchorUp(float stepRatio)
         {
-            if (!TryGetMixerAndTrack(out _, out _) || IsBeforeOnset || _proxyVolume.HasValue)
+            if (!TryGetMixerAndTrack(out _, out _) || IsBeforeOnset)
             {
                 return false;
             }
@@ -297,7 +276,6 @@ namespace Ami.BroAudio.Runtime
         {
             StopAnchorRoutine();
             _sourceAnchor = AudioConstant.FullVolume;
-            _proxyVolume = null;
             _onsetFrame = -1;
             _trackSettledDspTime = 0d;
         }
