@@ -60,8 +60,8 @@ namespace Ami.BroAudio.Runtime
 
         [SerializeField] AudioPlayer _audioPlayerPrefab = null;
         private AudioPlayerObjectPool _audioPlayerPool = null;
-        private ObjectPool<AudioMixerGroup> _audioTrackPool = null;
-        private ObjectPool<AudioMixerGroup> _dominatorTrackPool = null;
+        private AudioTrackObjectPool _audioTrackPool = null;
+        private AudioTrackObjectPool _dominatorTrackPool = null;
 
         [SerializeField] AudioMixer _broAudioMixer = null;
 
@@ -123,6 +123,10 @@ namespace Ami.BroAudio.Runtime
 
         private void Start()
         {
+            if (_audioTrackPool != null)
+            {
+                StartCoroutine(RestIdleTracksOnceMixerAccepts(_waitForAudioMixerParametersAvailable));
+            }
             _waitForAudioMixerParametersAvailable = null;
         }
 
@@ -387,24 +391,39 @@ namespace Ami.BroAudio.Runtime
             return false;
         }
 
-        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType) => trackType switch
+        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType, bool preferEffectRouted, out bool isEffectRouted)
         {
-            AudioTrackType.Generic => _audioTrackPool.Extract(),
-            AudioTrackType.Dominator => _dominatorTrackPool.Extract(),
-            _ => null,
-        };
+            isEffectRouted = false;
+            return trackType switch
+            {
+                AudioTrackType.Generic => _audioTrackPool.Extract(preferEffectRouted, out isEffectRouted),
+                AudioTrackType.Dominator => _dominatorTrackPool.Extract(),
+                _ => null,
+            };
+        }
 
-        void IAudioMixerPool.ReturnTrack(AudioTrackType trackType, AudioMixerGroup track)
+        void IAudioMixerPool.ReturnTrack(AudioTrackType trackType, AudioMixerGroup track, bool isEffectRouted)
         {
             switch (trackType)
             {
                 case AudioTrackType.Generic:
-                    _audioTrackPool.Recycle(track);
+                    _audioTrackPool.Recycle(track, isEffectRouted);
                     break;
                 case AudioTrackType.Dominator:
                     _dominatorTrackPool.Recycle(track);
                     break;
             }
+        }
+
+        /// <summary>
+        /// Puts every idle track at rest (dry at 0 dB, send muted) whatever level the mixer asset authors, so a borrower
+        /// never moves its track at onset (<c>AudioPlayer._sourceAnchor</c>).
+        /// </summary>
+        private IEnumerator RestIdleTracksOnceMixerAccepts(WaitForEndOfFrame waitForMixer)
+        {
+            yield return waitForMixer;
+            _audioTrackPool.RestIdleTracks(_broAudioMixer);
+            _dominatorTrackPool.RestIdleTracks(_broAudioMixer);
         }
 
         // For those which may be played in the future.

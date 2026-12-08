@@ -28,6 +28,9 @@ Hand-verified engine behavior, distilled from the maintainer's research notes. W
 ## Volume & mixer
 - `AudioSource.volume` is linear (scales the clip data directly); only AudioMixer parameters take the logarithmic/dB conversion.
 - `AudioMixer.SetFloat` silently fails in `Awake`/`OnEnable` on the first Play Mode frame ([discussion](https://discussions.unity.com/t/audiomixer-setfloat-doesnt-work-on-awake/579429)) — bootstrap ordering matters.
+- From Unity 6.6 a mixer group-volume `SetFloat` ramps linearly over one DSP buffer (earlier versions jump); a level changed in the frame a voice starts swallows its attack. Set a voice's starting level on `AudioSource.volume`, which applies at once on every version.
+- Mixer send levels ramp over one DSP buffer on every version, so a send raised in the frame a voice starts swallows its attack even where group volumes jump. Have the send already open before the voice starts.
+- A frame's `SetFloat` and `Play()` reach the audio thread together in `PostLateUpdate.UpdateAudio`: calling `SetFloat` earlier in the frame, or a few frames earlier, gives the ramp no lead. Only real time of at least one DSP buffer does.
 - `AudioMixer.SetFloat` with a null parameter name crashes the engine ([issue](https://issuetracker.unity3d.com/issues/unity-crashes-when-audiomixer-dot-setfloat-name-parameter-is-null)).
 - Mixer Sends clamp to 0 dB in the GUI but accept up to +20 dB via `SetFloat`.
 
