@@ -419,16 +419,11 @@ namespace Ami.BroAudio.Runtime
         /// Puts every idle track at rest (dry at 0 dB, send muted) whatever level the mixer asset authors, so a borrower
         /// never moves its track at onset (<c>AudioPlayer._sourceAnchor</c>).
         /// </summary>
-        internal void RestIdleTracks()
-        {
-            _audioTrackPool.RestIdleTracks(_broAudioMixer, true);
-            _dominatorTrackPool.RestIdleTracks(_broAudioMixer, false);
-        }
-
         private IEnumerator RestIdleTracksOnceMixerAccepts(WaitForEndOfFrame waitForMixer)
         {
             yield return waitForMixer;
-            RestIdleTracks();
+            _audioTrackPool.RestIdleTracks(_broAudioMixer);
+            _dominatorTrackPool.RestIdleTracks(_broAudioMixer);
         }
 
         // For those which may be played in the future.

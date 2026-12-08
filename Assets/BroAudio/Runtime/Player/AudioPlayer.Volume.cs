@@ -149,7 +149,7 @@ namespace Ami.BroAudio.Runtime
                 SetSourceAnchor(ToAnchor(level));
                 if (_sourceAnchor > 0f)
                 {
-                    TrySetMixerDecibelVolume((level / _sourceAnchor).ToDecibel());
+                    SetTrackRelativeToAnchor(level);
                 }
                 // A silent start leaves the track at rest: nothing is heard through it yet.
                 return;
@@ -158,15 +158,15 @@ namespace Ami.BroAudio.Runtime
             if (_sourceAnchor <= 0f)
             {
                 MuteTrackUnderSilentAnchor();
-                if (ToAnchor(Mathf.Max(level, TargetLevel)) > 0f)
+                if (GetWantedAnchor(level) > 0f)
                 {
                     StartAnchorRoutine();
                 }
                 return;
             }
 
-            TrySetMixerDecibelVolume((level / _sourceAnchor).ToDecibel());
-            if (level > _sourceAnchor * AudioConstant.MaxVolume)
+            SetTrackRelativeToAnchor(level);
+            if (IsPastTrackCeiling(level))
             {
                 StartAnchorRoutine();
             }
@@ -186,10 +186,24 @@ namespace Ami.BroAudio.Runtime
             return level < AudioConstant.MinVolume ? 0f : Mathf.Min(level, AudioConstant.FullVolume);
         }
 
+        private float GetWantedAnchor(float level) => ToAnchor(Mathf.Max(level, TargetLevel));
+
+        private bool IsPastTrackCeiling(float level) => level > _sourceAnchor * AudioConstant.MaxVolume;
+
         private void SetSourceAnchor(float anchor)
         {
             _sourceAnchor = anchor;
             AudioSource.volume = anchor;
+        }
+
+        private void SetTrackRelativeToAnchor(float level)
+        {
+            TrySetMixerDecibelVolume((level / _sourceAnchor).ToDecibel());
+        }
+
+        private void MarkTrackRamping()
+        {
+            _trackSettledDspTime = AudioSettings.dspTime + MixerRampSettleTime;
         }
 
         /// <summary>
@@ -201,7 +215,7 @@ namespace Ami.BroAudio.Runtime
             if (!Mathf.Approximately(_mixerDecibelVolume, AudioConstant.MinDecibelVolume))
             {
                 TrySetMixerDecibelVolume(AudioConstant.MinDecibelVolume);
-                _trackSettledDspTime = AudioSettings.dspTime + MixerRampSettleTime;
+                MarkTrackRamping();
             }
         }
 
@@ -241,19 +255,15 @@ namespace Ami.BroAudio.Runtime
             }
 
             float level = CurrentLevel;
-            float wanted = ToAnchor(Mathf.Max(level, TargetLevel));
-            float anchor;
-            if (_sourceAnchor <= 0f)
-            {
-                anchor = wanted;
-            }
-            else if (level > _sourceAnchor * AudioConstant.MaxVolume)
-            {
-                anchor = Mathf.Min(wanted, _sourceAnchor * stepRatio);
-            }
-            else
+            if (!IsPastTrackCeiling(level) && _sourceAnchor > 0f)
             {
                 return false;
+            }
+
+            float anchor = GetWantedAnchor(level);
+            if (_sourceAnchor > 0f)
+            {
+                anchor = Mathf.Min(anchor, _sourceAnchor * stepRatio);
             }
 
             if (anchor <= _sourceAnchor)
@@ -261,8 +271,8 @@ namespace Ami.BroAudio.Runtime
                 return false;
             }
             SetSourceAnchor(anchor);
-            TrySetMixerDecibelVolume((level / anchor).ToDecibel());
-            _trackSettledDspTime = AudioSettings.dspTime + MixerRampSettleTime;
+            SetTrackRelativeToAnchor(level);
+            MarkTrackRamping();
             return true;
         }
 
@@ -319,8 +329,7 @@ namespace Ami.BroAudio.Runtime
         {
             if (RestsEffectRouted)
             {
-                mixer.SafeSetFloat(GetCurrentTrackName(), AudioConstant.MinDecibelVolume);
-                mixer.SafeSetFloat(GetSendParaName(), AudioConstant.FullDecibelVolume);
+                mixer.ChangeChannel(GetCurrentTrackName(), GetSendParaName(), AudioConstant.FullDecibelVolume);
             }
             else
             {
@@ -344,7 +353,7 @@ namespace Ami.BroAudio.Runtime
         public void UpdateWebGLVolume()
         {
             float masterVolume = SoundManager.Instance.WebGLMasterVolume;
-            AudioSource.volume = AudioExtension.ClampNormalize(_clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current * masterVolume);
+            AudioSource.volume = (CurrentLevel * masterVolume).ClampNormalize();
         }
 #endif
     }

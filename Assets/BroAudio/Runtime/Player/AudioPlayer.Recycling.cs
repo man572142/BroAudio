@@ -90,8 +90,6 @@ namespace Ami.BroAudio.Runtime
 
             _proxy?.Dispose();
             _proxy = null;
-            // Only the unrouted paths (pool exhausted, virtualized) drive loudness through the source itself,
-            // but the next borrower of this player relies on the track for it.
             AudioSource.volume = AudioConstant.FullVolume;
         }
 

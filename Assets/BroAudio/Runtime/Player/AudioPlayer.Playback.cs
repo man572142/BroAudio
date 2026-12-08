@@ -268,7 +268,7 @@ namespace Ami.BroAudio.Runtime
                 CurrentActiveTrackEffects |= effect;
                 MatchTrackRouting(track.audioMixer, isTrackEffectRouted);
             }
-            // Claim the borrowed track at our own level before anything can start the source: SetupClipVolume
+            // Set our own level before anything can start the source: SetupClipVolume
             // is the next write, and it's deferred past a music transition (and past PlayScheduled).
             UpdateVolume(true);
 #endif

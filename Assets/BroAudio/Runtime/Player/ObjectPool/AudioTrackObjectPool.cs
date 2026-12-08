@@ -56,9 +56,9 @@ namespace Ami.BroAudio.Runtime
         }
 
         /// <summary>
-        /// Resets every track that isn't borrowed to rest dry: the track at 0 dB and, if it has one, its send muted.
+        /// Resets every track that isn't borrowed to rest dry: the track at 0 dB and its send (Generic tracks only) muted.
         /// </summary>
-        public void RestIdleTracks(AudioMixer mixer, bool hasSend)
+        public void RestIdleTracks(AudioMixer mixer)
         {
             for (int i = 0; i < _audioMixerGroups.Length; i++)
             {
@@ -68,7 +68,7 @@ namespace Ami.BroAudio.Runtime
                     continue;
                 }
                 mixer.SafeSetFloat(track.name, AudioConstant.FullDecibelVolume);
-                if (hasSend)
+                if (!_isDominator)
                 {
                     mixer.SafeSetFloat(track.name + EffectParaNameSuffix, AudioConstant.MinDecibelVolume);
                 }

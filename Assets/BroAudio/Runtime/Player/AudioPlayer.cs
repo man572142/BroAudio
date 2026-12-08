@@ -71,6 +71,7 @@ namespace Ami.BroAudio.Runtime
         }
 
         private string VolumeParaName => IsUsingTrackEffect ? GetSendParaName() : GetCurrentTrackName();
+        private string UnusedVolumeParaName => IsUsingTrackEffect ? GetCurrentTrackName() : GetSendParaName();
 
         IAudioMixerPool Mixer => SoundManager.Instance;
 
@@ -217,9 +218,7 @@ namespace Ami.BroAudio.Runtime
             bool newUsingEffectState = IsUsingTrackEffect;
             if (oldUsingEffectState != newUsingEffectState)
             {
-                string from = IsUsingTrackEffect ? GetCurrentTrackName() : GetSendParaName();
-                string to = IsUsingTrackEffect ? GetSendParaName() : GetCurrentTrackName();
-                mixer.ChangeChannel(from, to, mixerDecibelVolume);
+                mixer.ChangeChannel(UnusedVolumeParaName, VolumeParaName, mixerDecibelVolume);
             }
         }
 
@@ -231,7 +230,7 @@ namespace Ami.BroAudio.Runtime
         {
             if (IsUsingTrackEffect != isTrackEffectRouted)
             {
-                mixer.SafeSetFloat(IsUsingTrackEffect ? GetCurrentTrackName() : GetSendParaName(), AudioConstant.MinDecibelVolume);
+                mixer.SafeSetFloat(UnusedVolumeParaName, AudioConstant.MinDecibelVolume);
             }
         }
 
