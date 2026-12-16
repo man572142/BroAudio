@@ -64,10 +64,8 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(NonDefaultTypeVolume, futurePlayer.GetVolume(), LinearTolerance,
                 "A fresh player should read the stored per-type volume, not silently fall back to full volume.");
 
-            Assert.IsNotNull(futurePlayer.AudioSource.outputAudioMixerGroup, "The player must hold a pooled track for its volume parameter to be exposed.");
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(futurePlayer.AudioSource.outputAudioMixerGroup.name, out float db));
-            Assert.AreEqual(NonDefaultTypeVolume.ToDecibel(), db, DecibelTolerance,
-                "The stored per-type volume must reach the new player's track parameter in decibels, not just GetVolume()'s linear bookkeeping.");
+            Assert.AreEqual(NonDefaultTypeVolume, futurePlayer.AudioSource.volume, LinearTolerance,
+                "The stored per-type volume must reach the new player's AudioSource, not just GetVolume()'s linear bookkeeping.");
         }
 
         [UnityTest]
