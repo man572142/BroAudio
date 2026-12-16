@@ -33,6 +33,7 @@ Hand-verified engine behavior, distilled from the maintainer's research notes. W
 - A frame's `SetFloat` and `Play()` reach the audio thread together in `PostLateUpdate.UpdateAudio`: calling `SetFloat` earlier in the frame, or a few frames earlier, gives the ramp no lead. Only real time of at least one DSP buffer does.
 - `AudioMixer.SetFloat` with a null parameter name crashes the engine ([issue](https://issuetracker.unity3d.com/issues/unity-crashes-when-audiomixer-dot-setfloat-name-parameter-is-null)).
 - Mixer Sends clamp to 0 dB in the GUI but accept up to +20 dB via `SetFloat`.
+- With Auto Mixer Suspend on, the first voice routed into a mixer after the audio engine starts or resets fades in over one DSP buffer when that mixer holds a Duck Volume effect (BroAudioMixer's Master does), swallowing its attack. Neither elapsed time nor an unrouted voice wakes it; later wakes after idling are clean. Keep suspend off on BroAudioMixer.
 
 ## Pitch
 - Pitch is implemented as playback-speed change. Negative pitch rewinds; rewinding back to `time == 0` fires `Stop()`, and the source will NOT resume even after pitch is set positive again.
