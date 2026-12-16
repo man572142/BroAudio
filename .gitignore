@@ -91,3 +91,7 @@ crashlytics-build.properties
 /[Aa]ssets/BroAudio/Documentation.meta
 Assets/BroAudio/AudioAssets*
 ProjectSettings/BroAudio/*
+
+# Release pipeline output (CI/release-check.ps1 in the Jenkins workspace)
+/release-logs/
+/release-check-results.xml

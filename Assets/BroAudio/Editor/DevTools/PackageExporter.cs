@@ -6,14 +6,53 @@ using System.Linq;
 using static Ami.BroAudio.Editor.Setting.BroAudioGUISetting;
 using System.Collections.Generic;
 using System.IO;
+using Ami.BroAudio.Runtime;
 using UnityEngine;
 
 namespace Ami.BroAudio.Editor.DevTool
 {
     public static class PackageExporter
     {
+        public const string BatchOutputDirArg = "-broPackageOutputDir";
+        public const string DefaultBatchOutputDir = @"D:\UnityProjects\BroPackages";
+
 		[MenuItem(BroName.MenuItem_BroAudio + "Export Package", priority = DevToolsMenuIndex + 13)]
         public static void Export()
+        {
+            string[] allfilePaths = PrepareAndCollectFilePaths();
+
+            if(EditorUtility.DisplayDialog("Export BroAudio Package", $"Export Version:{BroVersion.CodeBaseVersion} ?", "Yes", "No"))
+            {
+                ExportTo(allfilePaths, "BroAudio" + DateTime.Now.ToString("yy-MM-dd-HH-mm") + ".unitypackage", ExportPackageOptions.Interactive);
+            }
+        }
+
+        // Headless export for the release pipeline (CI/Jenkinsfile): Unity.exe -batchmode -quit -executeMethod
+        // Ami.BroAudio.Editor.DevTool.PackageExporter.ExportBatch [-broPackageOutputDir <dir>]
+        // Writes <dir>/BroAudio<CodeBaseVersion>.unitypackage and refuses to overwrite an existing file, so a
+        // released package is never replaced by a rebuild under the same version.
+        public static void ExportBatch()
+        {
+            string outputDir = GetCommandLineValue(BatchOutputDirArg) ?? DefaultBatchOutputDir;
+            string outputPath = Path.Combine(outputDir, $"BroAudio{BroVersion.CodeBaseVersion}.unitypackage");
+
+            if (File.Exists(outputPath))
+            {
+                throw new BroAudioException($"{outputPath} already exists. Bump the version or move the old package away first.");
+            }
+
+            Directory.CreateDirectory(outputDir);
+            ExportTo(PrepareAndCollectFilePaths(), outputPath, ExportPackageOptions.Default);
+
+            if (!File.Exists(outputPath))
+            {
+                throw new BroAudioException($"Export finished but {outputPath} was not written.");
+            }
+
+            Debug.Log(Utility.LogTitle + $"Exported BroAudio {BroVersion.CodeBaseVersion} to {outputPath}");
+        }
+
+        private static string[] PrepareAndCollectFilePaths()
         {
             Copy("Assets/BroAudio/Samples~", "Assets/BroAudio/Samples", recursive: true);
             Copy("Assets/BroAudio/Documentation~", "Assets/BroAudio/Documentation", recursive: true);
@@ -42,19 +81,34 @@ namespace Ami.BroAudio.Editor.DevTool
                                         x.EndsWith("ImportDocumentation.unitypackage", StringComparison.OrdinalIgnoreCase) || 
                                         x.StartsWith("Assets/BroAudio/AudioAssets"));
 
-            if(EditorUtility.DisplayDialog("Export BroAudio Package", $"Export Version:{BroVersion.CodeBaseVersion} ?", "Yes", "No"))
-            {
+            return allfilePaths.ToArray();
+        }
+
+        private static void ExportTo(string[] filePaths, string fileName, ExportPackageOptions flags)
+        {
 #if UNITY_6000_6_OR_NEWER
-                UnityEditor.AssetPackage.Package.Export(new UnityEditor.AssetPackage.ExportPackageParameters
-                {
-                    AssetPathNames = allfilePaths.ToArray(),
-                    FileName = "BroAudio" + DateTime.Now.ToString("yy-MM-dd-HH-mm") + ".unitypackage",
-                    Flags = ExportPackageOptions.Interactive
-                });
+            UnityEditor.AssetPackage.Package.Export(new UnityEditor.AssetPackage.ExportPackageParameters
+            {
+                AssetPathNames = filePaths,
+                FileName = fileName,
+                Flags = flags
+            });
 #else
-                AssetDatabase.ExportPackage(allfilePaths.ToArray(), "BroAudio" + DateTime.Now.ToString("yy-MM-dd-HH-mm") + ".unitypackage", ExportPackageOptions.Interactive);
+            AssetDatabase.ExportPackage(filePaths, fileName, flags);
 #endif
+        }
+
+        private static string GetCommandLineValue(string argumentName)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == argumentName)
+                {
+                    return args[i + 1];
+                }
             }
+            return null;
         }
 
         private static void Copy(string source, string target, bool recursive)
