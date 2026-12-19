@@ -71,6 +71,7 @@ namespace Ami.BroAudio.Runtime
         }
 
         private string VolumeParaName => IsUsingTrackEffect ? GetSendParaName() : GetCurrentTrackName();
+        private string UnusedVolumeParaName => IsUsingTrackEffect ? GetCurrentTrackName() : GetSendParaName();
 
         IAudioMixerPool Mixer => SoundManager.Instance;
 
@@ -217,28 +218,26 @@ namespace Ami.BroAudio.Runtime
             bool newUsingEffectState = IsUsingTrackEffect;
             if (oldUsingEffectState != newUsingEffectState)
             {
-                string from = IsUsingTrackEffect ? GetCurrentTrackName() : GetSendParaName();
-                string to = IsUsingTrackEffect ? GetSendParaName() : GetCurrentTrackName();
-                mixer.ChangeChannel(from, to, mixerDecibelVolume);
+                mixer.ChangeChannel(UnusedVolumeParaName, VolumeParaName, mixerDecibelVolume);
             }
         }
 
-        private void ResetEffect()
+        /// <summary>
+        /// Routes a borrowed track the way this player needs it when the track rests the other way: mutes the channel
+        /// the player doesn't use, and leaves the one it uses for the next volume write.
+        /// </summary>
+        private void MatchTrackRouting(AudioMixer mixer, bool isTrackEffectRouted)
         {
-            if(IsUsingTrackEffect && TryGetMixerAndTrack(out var mixer, out _))
+            if (IsUsingTrackEffect != isTrackEffectRouted)
             {
-                mixer.SafeSetFloat(GetSendParaName(), AudioConstant.MinDecibelVolume);
+                mixer.SafeSetFloat(UnusedVolumeParaName, AudioConstant.MinDecibelVolume);
             }
-            CurrentActiveTrackEffects = EffectType.None;
         }
 
         private string GetSendParaName()
         {
-            if(IsUsingTrackEffect)
-            {
-                _sendParaName ??= GetCurrentTrackName() + EffectParaNameSuffix;
-            }
-            return _sendParaName ?? string.Empty;
+            _sendParaName ??= GetCurrentTrackName() + EffectParaNameSuffix;
+            return _sendParaName;
         }
 
         private string GetCurrentTrackName()

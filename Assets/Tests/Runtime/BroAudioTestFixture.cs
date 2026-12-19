@@ -37,6 +37,9 @@ namespace Ami.BroAudio.Tests
 
         private static AudioListener _listener;
 
+        /// <summary>The run-wide listener; a component with OnAudioFilterRead on its GameObject hears the final mix.</summary>
+        protected static AudioListener Listener => _listener;
+
         private readonly List<UnityEngine.Object> _createdObjects = new List<UnityEngine.Object>();
         private readonly List<Action<IAudioPlayer>> _bgmSubscriptions = new List<Action<IAudioPlayer>>();
         private string _settingSnapshot;
@@ -585,6 +588,23 @@ namespace Ami.BroAudio.Tests
         /// </summary>
         protected static AudioPlayer InstanceOf(IAudioPlayer player)
             => player is AudioPlayerInstanceWrapper wrapper ? (AudioPlayer)wrapper : null;
+
+        /// <summary>
+        /// The level a player's voice reaches the mix at: <c>AudioSource.volume</c> times the mixer channel it plays
+        /// through (its track, or the track's effect send while effect-routed), whichever of the two carries it.
+        /// </summary>
+        protected static float AppliedLevel(IAudioPlayer player)
+        {
+            float level = player.AudioSource.volume;
+            AudioMixerGroup track = player.AudioSource.outputAudioMixerGroup;
+            if (track)
+            {
+                string channel = InstanceOf(player).IsUsingTrackEffect ? track.name + BroName.EffectParaNameSuffix : track.name;
+                Assert.IsTrue(track.audioMixer.GetFloat(channel, out float db), $"{channel} should be an exposed mixer parameter.");
+                level *= Mathf.Pow(10f, db / 20f);
+            }
+            return level;
+        }
         #endregion
 
         #region Waiting
