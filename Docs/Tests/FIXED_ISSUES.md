@@ -15,6 +15,7 @@ never reuses it; numbers up to 73 are retired.
 | 60 | Playback / Validation | Playing on a null or destroyed follow target threw a raw NullReferenceException | pending |
 | 69 | Editor / Core data | A corrupted legacy core-data file threw out of user-data generation | pending |
 | 74 | Volume / Mixer | From Unity 6.6, a sound's attack could be swallowed when its pooled mixer track changed level as it started | pending |
+| 75 | Editor / Compatibility | BroAudio's editor code did not compile on Unity 2020.3, the declared minimum version (issue reporter) | pending |
 
 ---
 
@@ -78,3 +79,13 @@ Effect sends fade the same way on every Unity version, so sounds played with a t
 **How it's fixed:** A sound's starting level now goes on its AudioSource, which applies it exactly when the
 sound starts, and only later volume changes move the track. Idle tracks wait at full level, already routed
 the way their last sound used them, so a new sound rarely needs to change its track as it starts.
+
+## 75. The editor code did not compile on Unity 2020.3
+
+**What was wrong:** The issue reporter used two things Unity 2020.3 doesn't have: the `NamedBuildTarget`
+overload of `PlayerSettings.GetScriptingBackend`, and deconstructing a dictionary entry in a `foreach`
+(`KeyValuePair.Deconstruct`). The whole BroAudio editor assembly failed to compile on 2020.3, the minimum
+version in `package.json`, so the package couldn't be used there at all.
+
+**How it's fixed:** Editors before 2022.3 use the `BuildTargetGroup` overload, matching how
+`ScriptingDefinesUtility` already handles this, and the loop reads each entry's `Key` and `Value`.
