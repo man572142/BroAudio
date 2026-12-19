@@ -7,6 +7,7 @@ param(
     [string]$UnityVersions = '',          # comma-separated; empty = every editor under $HubEditors
     [string]$HubEditors = 'C:\Program Files\Unity\Hub\Editor',
     [string]$WorkRoot = 'D:\UnityProjects\Build\ReleaseCheck',
+    [string]$CacheRoot = 'D:\UnityProjects\Build\ReleaseCheckCache', # per-editor shader cache kept between runs
     [string]$LogDir = '',
     [string]$ResultsFile = '',
     [switch]$SkipUpgrade,
@@ -17,6 +18,7 @@ if (-not $PackageDir) { $PackageDir = 'D:\UnityProjects\BroPackages' }
 if (-not $OldPackage) { $OldPackage = 'BroAudio3.1.0.unitypackage' }
 if (-not $HubEditors) { $HubEditors = 'C:\Program Files\Unity\Hub\Editor' }
 if (-not $WorkRoot) { $WorkRoot = 'D:\UnityProjects\Build\ReleaseCheck' }
+if (-not $CacheRoot) { $CacheRoot = 'D:\UnityProjects\Build\ReleaseCheckCache' }
 if (-not $LogDir) { $LogDir = Join-Path $RepoRoot 'release-logs' }
 if (-not $ResultsFile) { $ResultsFile = Join-Path $RepoRoot 'release-check-results.xml' }
 
@@ -84,6 +86,41 @@ function Add-UguiStep([string]$Project, [string]$Editor) {
     }.GetNewClosure() }
 }
 
+# Player builds spend most of their time compiling shaders, and the compiled variants live in the project's
+# Library, which a fresh project doesn't have. Only that cache is carried between runs (per editor version), so the
+# projects stay clean: nothing of BroAudio's or of the project's own state comes along.
+$shaderCacheItems = @('ShaderCache', 'ShaderCache.db')
+
+function Restore-ShaderCacheStep([string]$Project, [string]$Editor) {
+    $from = Join-Path $CacheRoot $Editor
+    $to = Join-Path $Project 'Library'
+    return @{ Label = 'restore shader cache'; Action = {
+        if (-not (Test-Path $from)) { Write-Host "   no shader cache yet for this editor"; return }
+        New-Item -ItemType Directory -Force -Path $to | Out-Null
+        foreach ($item in $shaderCacheItems) {
+            $src = Join-Path $from $item
+            if (Test-Path $src) { Copy-Item -Recurse -Force $src $to }
+        }
+        Write-Host "   restored shader cache from $from"
+    }.GetNewClosure() }
+}
+
+function Save-ShaderCache([string]$Project, [string]$Editor) {
+    $from = Join-Path $Project 'Library'
+    $to = Join-Path $CacheRoot $Editor
+    try {
+        if (Test-Path $to) { Remove-Item -Recurse -Force $to }
+        New-Item -ItemType Directory -Force -Path $to | Out-Null
+        foreach ($item in $shaderCacheItems) {
+            $src = Join-Path $from $item
+            if (Test-Path $src) { Copy-Item -Recurse -Force $src $to }
+        }
+        Write-Host "   saved shader cache to $to"
+    } catch {
+        Write-Host "   could not save shader cache: $_"
+    }
+}
+
 function Copy-ChecksStep([string]$Project) {
     $dest = Join-Path $Project 'Assets\BroReleaseChecks'
     $src = Join-Path $checksDir '*'
@@ -105,6 +142,7 @@ foreach ($editor in $editors) {
     $cleanOk = Invoke-Check $editor 'clean-import' @(
         (New-Step 'create project' $unity ($common + @('-quit', '-createProject', $clean, '-logFile', "$logs\clean-1-create.log")) "$logs\clean-1-create.log"),
         (Add-UguiStep $clean $editor),
+        (Restore-ShaderCacheStep $clean $editor),
         (New-Step 'import package' $unity ($common + @('-quit', '-projectPath', $clean, '-importPackage', $package, '-logFile', "$logs\clean-2-import.log")) "$logs\clean-2-import.log"),
         (Copy-ChecksStep $clean),
         (New-Step 'verify' $unity ($common + @('-projectPath', $clean, '-executeMethod', 'BroReleaseCheck.VerifyImport', '-broExpectedVersion', $version, '-logFile', "$logs\clean-3-verify.log")) "$logs\clean-3-verify.log" 20)
@@ -136,6 +174,7 @@ foreach ($editor in $editors) {
     $buildOk = Invoke-Check $editor 'build' @(
         (New-Step 'build Win64' $unity ($common + @('-quit', '-projectPath', $clean, '-buildTarget', 'Win64', '-executeMethod', 'BroReleaseCheck.BuildPlayer', '-broBuildPath', $exe, '-logFile', "$logs\build.log")) "$logs\build.log" 60)
     )
+    if ($buildOk) { Save-ShaderCache $clean $editor }
     if ($SkipSmoke) { continue }
     if (-not $buildOk) { Add-Result $editor 'smoke' 'skipped' 0 'build failed'; continue }
     Invoke-Check $editor 'smoke' @(

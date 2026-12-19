@@ -21,6 +21,9 @@ Dev-only tooling. This folder never ships: `PackageExporter` exports only `Asset
 
 The first export run imports the whole project into the Jenkins workspace's `Library/`, so it is slow once; later
 runs reuse it. Scratch projects go under `D:\UnityProjects\Build\ReleaseCheck\<editor>\` and are recreated each run.
+Only the shader cache survives between runs: after a successful build, `Library\ShaderCache` is saved to
+`D:\UnityProjects\Build\ReleaseCheckCache\<editor>\` and copied into the next run's fresh Clean project, because
+compiling shaders is most of a player build's time. Delete that folder to force a cold build.
 
 ## Running it
 
