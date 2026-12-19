@@ -14,7 +14,7 @@ pipeline {
         string(name: 'UNITY_VERSIONS', defaultValue: '', description: 'Comma-separated editor versions to check, e.g. "2020.3.49f1,6000.6.11f1". Empty = every editor under C:\\Program Files\\Unity\\Hub\\Editor.')
         string(name: 'PACKAGE_DIR', defaultValue: 'D:\\UnityProjects\\BroPackages', description: 'Where BroAudio<version>.unitypackage is written, and where the old package is read from.')
         string(name: 'OLD_PACKAGE', defaultValue: 'BroAudio3.1.0.unitypackage', description: 'Older release in PACKAGE_DIR to upgrade from.')
-        booleanParam(name: 'SKIP_EXPORT', defaultValue: false, description: 'Check the BroAudio<version>.unitypackage already in PACKAGE_DIR instead of exporting a new one.')
+        booleanParam(name: 'SKIP_EXPORT', defaultValue: false, description: 'Check the BroAudio<version>.unitypackage already in PACKAGE_DIR instead of exporting it again. Off: the export replaces that file.')
         booleanParam(name: 'SKIP_UPGRADE', defaultValue: false, description: 'Skip the upgrade-from-OLD_PACKAGE check.')
         booleanParam(name: 'SKIP_SMOKE', defaultValue: false, description: 'Build, but do not run the builds.')
     }

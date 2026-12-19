@@ -16,7 +16,9 @@ $unity = Get-UnityExe $HubEditors $editor
 if (-not (Test-Path $unity)) { throw "Editor $editor (from ProjectVersion.txt) is not installed at $unity" }
 
 $package = Join-Path $OutputDir "BroAudio$version.unitypackage"
-if (Test-Path $package) { throw "$package already exists. Bump the version, or move the old file away, or run with SKIP_EXPORT to test it as is." }
+# Always export fresh: an earlier package of this version is replaced. Delete it first so a failed export can't
+# leave the old file behind looking like this run's output.
+if (Test-Path $package) { Write-Host "Replacing existing $package"; Remove-Item -Force $package }
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $log = Join-Path $LogDir 'export.log'
