@@ -7,7 +7,7 @@ Dev-only tooling. This folder never ships: `PackageExporter` exports only `Asset
 |---|---|
 | `Jenkinsfile` | Jenkins Pipeline: export, then the release checks on every installed editor. |
 | `export-package.ps1` | Runs `PackageExporter.ExportBatch` with the editor in `ProjectSettings/ProjectVersion.txt`. Writes `BroAudio<version>.unitypackage` to `D:\UnityProjects\BroPackages`; refuses to overwrite. |
-| `release-check.ps1` | Per editor: clean import, upgrade from `BroAudio2.2.2.unitypackage`, Win64 build of the Demo scene, smoke run of that build. Writes `release-check-results.xml` (JUnit) and `release-logs/`. |
+| `release-check.ps1` | Per editor: clean import, upgrade from `BroAudio3.1.0.unitypackage`, Win64 build of the Demo scene, smoke run of that build. Writes `release-check-results.xml` (JUnit) and `release-logs/`. |
 | `ReleaseChecks/` | C# copied into each scratch project's `Assets/` after BroAudio is imported: `BroReleaseCheck` (Editor: verify, build) and `BroSmokeTest` (player, inert without `-broSmokeTest`). Must compile on 2020.3. |
 
 ## One-time Jenkins setup
