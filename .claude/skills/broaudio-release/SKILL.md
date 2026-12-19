@@ -37,7 +37,7 @@ Jenkins runs on the maintainer's Windows laptop (job `BroAudio-Release`, http://
   start a Remote Control session on the laptop to run the commands above.
 - If no token is set up yet, point to `CI/README.md` "Running it".
 
-Read the result from `.../lastBuild/testReport/api/json` or `release-check-results.xml` in the Jenkins workspace.
+Read the result from `.../lastBuild/testReport/api/json` or `release-results/*.xml` in the Jenkins workspace.
 Report a table of editor x check. For any failure, quote the failure message (it carries the log highlights) and
 name the log under `release-logs/<editor>/`. Do not continue to step 3 on a failure unless the maintainer says so.
 
