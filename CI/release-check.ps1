@@ -94,14 +94,16 @@ $shaderCacheItems = @('ShaderCache', 'ShaderCache.db')
 function Restore-ShaderCacheStep([string]$Project, [string]$Editor) {
     $from = Join-Path $CacheRoot $Editor
     $to = Join-Path $Project 'Library'
+    $items = $shaderCacheItems # GetNewClosure() captures only this function's locals, not script-scope variables
     return @{ Label = 'restore shader cache'; Action = {
         if (-not (Test-Path $from)) { Write-Host "   no shader cache yet for this editor"; return }
         New-Item -ItemType Directory -Force -Path $to | Out-Null
-        foreach ($item in $shaderCacheItems) {
+        $copied = 0
+        foreach ($item in $items) {
             $src = Join-Path $from $item
-            if (Test-Path $src) { Copy-Item -Recurse -Force $src $to }
+            if (Test-Path $src) { Copy-Item -Recurse -Force $src $to; $copied++ }
         }
-        Write-Host "   restored shader cache from $from"
+        Write-Host "   restored $copied shader cache item(s) from $from"
     }.GetNewClosure() }
 }
 
