@@ -6,6 +6,9 @@ param(
     [string]$LogDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'release-logs')
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
+# Jenkins passes empty strings on a job's first run, before it has read the Jenkinsfile's parameters.
+if (-not $OutputDir) { $OutputDir = 'D:\UnityProjects\BroPackages' }
+if (-not $HubEditors) { $HubEditors = 'C:\Program Files\Unity\Hub\Editor' }
 
 $version = Get-BroVersion $RepoRoot
 $editor = ((Get-Content (Join-Path $RepoRoot 'ProjectSettings\ProjectVersion.txt') | Select-String '^m_EditorVersion:\s*(\S+)').Matches[0].Groups[1].Value)

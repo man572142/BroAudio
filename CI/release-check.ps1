@@ -13,6 +13,10 @@ param(
     [switch]$SkipSmoke
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
+if (-not $PackageDir) { $PackageDir = 'D:\UnityProjects\BroPackages' }
+if (-not $OldPackage) { $OldPackage = 'BroAudio2.2.2.unitypackage' }
+if (-not $HubEditors) { $HubEditors = 'C:\Program Files\Unity\Hub\Editor' }
+if (-not $WorkRoot) { $WorkRoot = 'D:\UnityProjects\Build\ReleaseCheck' }
 if (-not $LogDir) { $LogDir = Join-Path $RepoRoot 'release-logs' }
 if (-not $ResultsFile) { $ResultsFile = Join-Path $RepoRoot 'release-check-results.xml' }
 
@@ -64,6 +68,22 @@ function New-Step([string]$Label, [string]$Exe, [string[]]$Arguments, [string]$L
 
 # The checker scripts go in only after BroAudio is imported: they compile against the new BroAudio API, so in the
 # upgrade project they would break the old version's compile.
+# A batchmode -createProject is emptier than a Unity Hub template: on Unity 6 it has no uGUI, which BroAudio's
+# SoundVolume needs. Add it so the scratch project matches the "new project from Hub" a user starts from.
+function Add-UguiStep([string]$Project, [string]$Editor) {
+    $manifest = Join-Path $Project 'Packages\manifest.json'
+    $ugui = '1.0.0'
+    if ($Editor -match '^(\d+)\.' -and [int]$Matches[1] -ge 6000) { $ugui = '2.0.0' }
+    return @{ Label = 'add com.unity.ugui'; Action = {
+        if (Test-Path $manifest) { $json = Get-Content -Raw $manifest | ConvertFrom-Json }
+        else { New-Item -ItemType Directory -Force -Path (Split-Path $manifest) | Out-Null; $json = [pscustomobject]@{ dependencies = [pscustomobject]@{} } }
+        if (-not $json.dependencies.'com.unity.ugui') {
+            $json.dependencies | Add-Member -NotePropertyName 'com.unity.ugui' -NotePropertyValue $ugui
+            [IO.File]::WriteAllText($manifest, ($json | ConvertTo-Json -Depth 20))
+        }
+    }.GetNewClosure() }
+}
+
 function Copy-ChecksStep([string]$Project) {
     $dest = Join-Path $Project 'Assets\BroReleaseChecks'
     $src = Join-Path $checksDir '*'
@@ -84,6 +104,7 @@ foreach ($editor in $editors) {
     $clean = Join-Path $root 'Clean'
     $cleanOk = Invoke-Check $editor 'clean-import' @(
         (New-Step 'create project' $unity ($common + @('-quit', '-createProject', $clean, '-logFile', "$logs\clean-1-create.log")) "$logs\clean-1-create.log"),
+        (Add-UguiStep $clean $editor),
         (New-Step 'import package' $unity ($common + @('-quit', '-projectPath', $clean, '-importPackage', $package, '-logFile', "$logs\clean-2-import.log")) "$logs\clean-2-import.log"),
         (Copy-ChecksStep $clean),
         (New-Step 'verify' $unity ($common + @('-projectPath', $clean, '-executeMethod', 'BroReleaseCheck.VerifyImport', '-broExpectedVersion', $version, '-logFile', "$logs\clean-3-verify.log")) "$logs\clean-3-verify.log" 20)
@@ -94,6 +115,7 @@ foreach ($editor in $editors) {
         $upgrade = Join-Path $root 'Upgrade'
         Invoke-Check $editor 'upgrade' @(
             (New-Step 'create project' $unity ($common + @('-quit', '-createProject', $upgrade, '-logFile', "$logs\upgrade-1-create.log")) "$logs\upgrade-1-create.log"),
+            (Add-UguiStep $upgrade $editor),
             (New-Step "import $OldPackage" $unity ($common + @('-quit', '-projectPath', $upgrade, '-importPackage', $oldPackagePath, '-logFile', "$logs\upgrade-2-import-old.log")) "$logs\upgrade-2-import-old.log" -Tolerant),
             (New-Step 'open with old version' $unity ($common + @('-quit', '-projectPath', $upgrade, '-logFile', "$logs\upgrade-3-open-old.log")) "$logs\upgrade-3-open-old.log" -Tolerant),
             (New-Step 'import new package' $unity ($common + @('-quit', '-projectPath', $upgrade, '-importPackage', $package, '-logFile', "$logs\upgrade-4-import-new.log")) "$logs\upgrade-4-import-new.log"),
