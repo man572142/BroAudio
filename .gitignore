@@ -95,3 +95,4 @@ ProjectSettings/BroAudio/*
 # Release pipeline output (CI/release-check.ps1 in the Jenkins workspace)
 /release-logs/
 /release-check-results.xml
+/release-results/

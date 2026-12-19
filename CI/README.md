@@ -7,7 +7,7 @@ Dev-only tooling. This folder never ships: `PackageExporter` exports only `Asset
 |---|---|
 | `Jenkinsfile` | Jenkins Pipeline: export, then the release checks on every installed editor. |
 | `export-package.ps1` | Runs `PackageExporter.ExportBatch` with the editor in `ProjectSettings/ProjectVersion.txt`. Writes `BroAudio<version>.unitypackage` to `D:\UnityProjects\BroPackages`; refuses to overwrite. |
-| `release-check.ps1` | Per editor: clean import, upgrade from `BroAudio3.1.0.unitypackage`, Win64 build of the Demo scene, smoke run of that build. Writes `release-check-results.xml` (JUnit) and `release-logs/`. |
+| `release-check.ps1` | Per editor: clean import, upgrade from `BroAudio3.1.0.unitypackage`, Win64 build of the Demo scene, smoke run of that build. Writes a JUnit report (`release-results/<editor>.xml` under Jenkins) and `release-logs/`. |
 | `ReleaseChecks/` | C# copied into each scratch project's `Assets/` after BroAudio is imported: `BroReleaseCheck` (Editor: verify, build) and `BroSmokeTest` (player, inert without `-broSmokeTest`). Must compile on 2020.3. |
 
 ## One-time Jenkins setup
@@ -27,7 +27,8 @@ compiling shaders is most of a player build's time. Delete that folder to force 
 
 ## Running it
 
-**Build with Parameters**, defaults check every editor under `C:\Program Files\Unity\Hub\Editor`. The job page's
+**Build with Parameters**, defaults check every editor under `C:\Program Files\Unity\Hub\Editor`. Each editor
+is its own stage, so the build's **Stages** / **Pipeline Overview** page shows which one is running or failed. The job page's
 **Tests** tab shows one row per editor and check (clean-import, upgrade, build, smoke); each Unity log is under
 **Build Artifacts > release-logs/<editor>/**. A failure in one editor does not stop the others.
 

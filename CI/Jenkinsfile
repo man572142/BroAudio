@@ -25,6 +25,16 @@ pipeline {
     }
 
     stages {
+        stage('Prepare') {
+            steps {
+                // Results and logs from an earlier build must not be reported again.
+                powershell '''
+                    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$env:WORKSPACE\\release-results", "$env:WORKSPACE\\release-logs"
+                    exit 0
+                '''
+            }
+        }
+
         stage('Export package') {
             when { expression { !params.SKIP_EXPORT } }
             steps {
@@ -35,23 +45,50 @@ pipeline {
             }
         }
 
+        // One stage per editor, so the stage view shows which editor is running and which one failed. A failing
+        // editor marks its own stage and the build red, and the next editor still runs.
         stage('Release checks') {
             steps {
-                powershell '''
-                    $a = @{ RepoRoot = $env:WORKSPACE; PackageDir = $env:PACKAGE_DIR; OldPackage = $env:OLD_PACKAGE;
-                            UnityVersions = $env:UNITY_VERSIONS; HubEditors = $env:HUB_EDITORS; WorkRoot = $env:WORK_ROOT }
-                    if ($env:SKIP_UPGRADE -eq 'true') { $a.SkipUpgrade = $true }
-                    if ($env:SKIP_SMOKE -eq 'true') { $a.SkipSmoke = $true }
-                    & "$env:WORKSPACE\\CI\\release-check.ps1" @a
-                    exit $LASTEXITCODE
-                '''
+                script {
+                    String listed = params.UNITY_VERSIONS?.trim()
+                    if (!listed) {
+                        listed = powershell(returnStdout: true, script: '''
+                            Get-ChildItem -Directory $env:HUB_EDITORS | Where-Object { Test-Path (Join-Path $_.FullName 'Editor\\Unity.exe') } |
+                                Sort-Object Name | ForEach-Object { $_.Name }
+                        ''')
+                    }
+                    List<String> editors = []
+                    for (String e : listed.split('[,\\r\\n]+')) {
+                        if (e.trim()) { editors.add(e.trim()) }
+                    }
+                    echo "Editors: ${editors.join(', ')}"
+
+                    for (String editor : editors) {
+                        stage("Unity ${editor}") {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                                withEnv(["CHECK_EDITOR=${editor}"]) {
+                                    powershell '''
+                                        $a = @{ RepoRoot = $env:WORKSPACE; PackageDir = $env:PACKAGE_DIR; OldPackage = $env:OLD_PACKAGE;
+                                                UnityVersions = $env:CHECK_EDITOR; HubEditors = $env:HUB_EDITORS; WorkRoot = $env:WORK_ROOT;
+                                                ResultsFile = "$env:WORKSPACE\\release-results\\$env:CHECK_EDITOR.xml" }
+                                        if ($env:SKIP_UPGRADE -eq 'true') { $a.SkipUpgrade = $true }
+                                        if ($env:SKIP_SMOKE -eq 'true') { $a.SkipSmoke = $true }
+                                        New-Item -ItemType Directory -Force -Path "$env:WORKSPACE\\release-results" | Out-Null
+                                        & "$env:WORKSPACE\\CI\\release-check.ps1" @a
+                                        exit $LASTEXITCODE
+                                    '''
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     post {
         always {
-            junit allowEmptyResults: true, testResults: 'release-check-results.xml'
+            junit allowEmptyResults: true, testResults: 'release-results/*.xml'
             archiveArtifacts artifacts: 'release-logs/**', allowEmptyArchive: true
         }
     }
