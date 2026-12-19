@@ -6,7 +6,7 @@ Dev-only tooling. This folder never ships: `PackageExporter` exports only `Asset
 | File | What it does |
 |---|---|
 | `Jenkinsfile` | Jenkins Pipeline: export, then the release checks on every installed editor. |
-| `export-package.ps1` | Runs `PackageExporter.ExportBatch` with the editor in `ProjectSettings/ProjectVersion.txt`. Writes `BroAudio<version>.unitypackage` to `D:\UnityProjects\BroPackages`; refuses to overwrite. |
+| `export-package.ps1` | Runs `PackageExporter.ExportBatch` with the editor in `ProjectSettings/ProjectVersion.txt`. Writes `BroAudio<version>.unitypackage` to `D:\UnityProjects\BroPackages`; replaces an existing package of the same version. |
 | `release-check.ps1` | Per editor: clean import, upgrade from `BroAudio3.1.0.unitypackage`, Win64 build of the Demo scene, smoke run of that build. Writes a JUnit report (`release-results/<editor>.xml` under Jenkins) and `release-logs/`. |
 | `ReleaseChecks/` | C# copied into each scratch project's `Assets/` after BroAudio is imported: `BroReleaseCheck` (Editor: verify, build) and `BroSmokeTest` (player, inert without `-broSmokeTest`). Must compile on 2020.3. |
 
@@ -33,7 +33,7 @@ is its own stage, so the build's **Stages** / **Pipeline Overview** page shows w
 **Build Artifacts > release-logs/<editor>/**. A failure in one editor does not stop the others.
 
 Useful parameters: `UNITY_VERSIONS` to check a subset, `SKIP_EXPORT` to re-check the package already in
-`BroPackages` (export refuses to overwrite an existing version), `SKIP_SMOKE` to stop after the builds.
+`BroPackages` without exporting again (an export always replaces the package of the same version), `SKIP_SMOKE` to stop after the builds.
 
 To trigger it from a script (the `broaudio-release` skill does this), create an API token under your Jenkins user >
 **Security** and keep it on this machine only (e.g. user environment variables `JENKINS_USER`, `JENKINS_API_TOKEN`):

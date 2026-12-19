@@ -29,8 +29,8 @@ namespace Ami.BroAudio.Editor.DevTool
 
         // Headless export for the release pipeline (CI/Jenkinsfile): Unity.exe -batchmode -quit -executeMethod
         // Ami.BroAudio.Editor.DevTool.PackageExporter.ExportBatch [-broPackageOutputDir <dir>]
-        // Writes <dir>/BroAudio<CodeBaseVersion>.unitypackage and refuses to overwrite an existing file, so a
-        // released package is never replaced by a rebuild under the same version.
+        // Writes <dir>/BroAudio<CodeBaseVersion>.unitypackage, replacing any package already exported under that
+        // version. The old file is deleted first, so a failed export can't leave it looking like a fresh one.
         public static void ExportBatch()
         {
             string outputDir = GetCommandLineValue(BatchOutputDirArg) ?? DefaultBatchOutputDir;
@@ -38,7 +38,8 @@ namespace Ami.BroAudio.Editor.DevTool
 
             if (File.Exists(outputPath))
             {
-                throw new BroAudioException($"{outputPath} already exists. Bump the version or move the old package away first.");
+                File.Delete(outputPath);
+                Debug.Log(Utility.LogTitle + $"Replacing the existing {outputPath}");
             }
 
             Directory.CreateDirectory(outputDir);
