@@ -110,15 +110,17 @@ foreach ($editor in $editors) {
         (New-Step 'verify' $unity ($common + @('-projectPath', $clean, '-executeMethod', 'BroReleaseCheck.VerifyImport', '-broExpectedVersion', $version, '-logFile', "$logs\clean-3-verify.log")) "$logs\clean-3-verify.log" 20)
     )
 
-    # 2. Upgrade: old package first, let it initialise, then the new one on top.
+    # 2. Upgrade: old package first, let it initialise, then the new one on top. -ignorecompilererrors does what the
+    #    user does by hand when the old version doesn't compile on a newer editor (2.2.2 on Unity 6.6): batchmode
+    #    would otherwise abort at startup and never import the new package. The final verify runs without it.
     if (-not $SkipUpgrade) {
         $upgrade = Join-Path $root 'Upgrade'
         Invoke-Check $editor 'upgrade' @(
             (New-Step 'create project' $unity ($common + @('-quit', '-createProject', $upgrade, '-logFile', "$logs\upgrade-1-create.log")) "$logs\upgrade-1-create.log"),
             (Add-UguiStep $upgrade $editor),
-            (New-Step "import $OldPackage" $unity ($common + @('-quit', '-projectPath', $upgrade, '-importPackage', $oldPackagePath, '-logFile', "$logs\upgrade-2-import-old.log")) "$logs\upgrade-2-import-old.log" -Tolerant),
-            (New-Step 'open with old version' $unity ($common + @('-quit', '-projectPath', $upgrade, '-logFile', "$logs\upgrade-3-open-old.log")) "$logs\upgrade-3-open-old.log" -Tolerant),
-            (New-Step 'import new package' $unity ($common + @('-quit', '-projectPath', $upgrade, '-importPackage', $package, '-logFile', "$logs\upgrade-4-import-new.log")) "$logs\upgrade-4-import-new.log"),
+            (New-Step "import $OldPackage" $unity ($common + @('-quit', '-projectPath', $upgrade, '-ignorecompilererrors', '-importPackage', $oldPackagePath, '-logFile', "$logs\upgrade-2-import-old.log")) "$logs\upgrade-2-import-old.log" -Tolerant),
+            (New-Step 'open with old version' $unity ($common + @('-quit', '-projectPath', $upgrade, '-ignorecompilererrors', '-logFile', "$logs\upgrade-3-open-old.log")) "$logs\upgrade-3-open-old.log" -Tolerant),
+            (New-Step 'import new package' $unity ($common + @('-quit', '-projectPath', $upgrade, '-ignorecompilererrors', '-importPackage', $package, '-logFile', "$logs\upgrade-4-import-new.log")) "$logs\upgrade-4-import-new.log"),
             (Copy-ChecksStep $upgrade),
             (New-Step 'verify' $unity ($common + @('-projectPath', $upgrade, '-executeMethod', 'BroReleaseCheck.VerifyUpgrade', '-broExpectedVersion', $version, '-logFile', "$logs\upgrade-5-verify.log")) "$logs\upgrade-5-verify.log" 20)
         ) | Out-Null

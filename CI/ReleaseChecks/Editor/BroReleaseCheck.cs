@@ -71,6 +71,12 @@ public static class BroReleaseCheck
             return;
         }
 
+        // In a live Editor, importing BroAudio triggers this from AssetPostprocessorEditor and it finishes a moment
+        // later (async Resources load). A batchmode -importPackage -quit exits before that, so nothing was generated
+        // or upgraded yet: run the same entry point here. It is a no-op when the user data is already current.
+        Debug.Log(Tag + "Running BroUserDataGenerator.CheckAndGenerateUserData()");
+        BroUserDataGenerator.CheckAndGenerateUserData();
+
         EditorApplication.update += WaitForSettle;
     }
 

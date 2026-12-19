@@ -53,5 +53,9 @@ curl.exe -X POST -u "$env:JENKINS_USER:$env:JENKINS_API_TOKEN" "http://localhost
 - **Smoke run under the Jenkins service.** Jenkins runs as SYSTEM with no desktop, so the player runs with
   `-batchmode -nographics`. If the player gets no audio device there, see `smoke-player.log`; the fallback is running
   the Jenkins service as your own user.
-- **Old package on new editors.** The 2.2.2 import and first open are allowed to fail (an old version may not
-  compile on Unity 6); only the final state after the new package counts.
+- **Old package on new editors.** 2.2.2 doesn't compile on Unity 6.6. The upgrade steps run with
+  `-ignorecompilererrors` (what you'd do by hand: ignore the errors, import the new version); only the final
+  verify, which runs without it, decides the result.
+- **User data in batchmode.** BroAudio generates its settings and runs `BroUpdater` asynchronously after an
+  import, which a `-quit` run exits before. The verify step calls `BroUserDataGenerator.CheckAndGenerateUserData()`
+  itself, the same entry point the import uses.
