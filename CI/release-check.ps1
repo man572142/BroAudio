@@ -3,7 +3,7 @@
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
     [string]$PackageDir = 'D:\UnityProjects\BroPackages',
-    [string]$OldPackage = 'BroAudio2.2.2.unitypackage',
+    [string]$OldPackage = 'BroAudio3.1.0.unitypackage',
     [string]$UnityVersions = '',          # comma-separated; empty = every editor under $HubEditors
     [string]$HubEditors = 'C:\Program Files\Unity\Hub\Editor',
     [string]$WorkRoot = 'D:\UnityProjects\Build\ReleaseCheck',
@@ -14,7 +14,7 @@ param(
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
 if (-not $PackageDir) { $PackageDir = 'D:\UnityProjects\BroPackages' }
-if (-not $OldPackage) { $OldPackage = 'BroAudio2.2.2.unitypackage' }
+if (-not $OldPackage) { $OldPackage = 'BroAudio3.1.0.unitypackage' }
 if (-not $HubEditors) { $HubEditors = 'C:\Program Files\Unity\Hub\Editor' }
 if (-not $WorkRoot) { $WorkRoot = 'D:\UnityProjects\Build\ReleaseCheck' }
 if (-not $LogDir) { $LogDir = Join-Path $RepoRoot 'release-logs' }

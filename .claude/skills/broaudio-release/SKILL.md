@@ -26,7 +26,7 @@ Work on `DEV_Unity6`. Stop and report at the first failure; never skip a failing
 
 Jenkins runs on the maintainer's Windows laptop (job `BroAudio-Release`, http://localhost:8080). It exports
 `D:\UnityProjects\BroPackages\BroAudioX.Y.Z.unitypackage`, then per installed editor runs clean-import, upgrade
-(from `BroAudio2.2.2.unitypackage`), build and smoke.
+(from `BroAudio3.1.0.unitypackage`), build and smoke.
 
 - **On the laptop** (local session, or Remote Control): trigger it with the token kept in the user's environment,
   never in the repo or in chat:
