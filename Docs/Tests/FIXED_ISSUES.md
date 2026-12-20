@@ -17,6 +17,7 @@ never reuses it; numbers up to 73 are retired.
 | 69 | Editor / Core data | A corrupted legacy core-data file threw out of user-data generation | pending |
 | 74 | Volume / Mixer | From Unity 6.6, a sound's attack could be swallowed when its pooled mixer track changed level as it started | pending |
 | 75 | Editor / Compatibility | BroAudio's editor code did not compile on Unity 2020.3, the declared minimum version (issue reporter) | pending |
+| 76 | Editor / Mixer | Adding a mixer track crashed the Editor when the mixer's snapshot had been renamed | pending |
 
 ---
 
@@ -106,3 +107,12 @@ version in `package.json`, so the package couldn't be used there at all.
 
 **How it's fixed:** Editors before 2022.3 use the `BuildTargetGroup` overload, matching how
 `ScriptingDefinesUtility` already handles this, and the loop reads each entry's `Key` and `Value`.
+
+## 76. Adding a mixer track crashed the Editor when the snapshot was renamed
+
+**What was wrong:** Adding tracks from Preferences or the Dev Tools window looked up the mixer's snapshot by its
+default name to copy the level of an existing track. In a project that had renamed the snapshot, Unity was
+handed no snapshot at all and the whole Editor crashed.
+
+**How it's fixed:** The level is now copied through the snapshot the mixer starts with, whatever its name. If the
+mixer has none, the new track keeps Unity's default level.
