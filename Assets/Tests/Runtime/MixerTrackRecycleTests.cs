@@ -6,6 +6,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.TestTools;
+using Reflected = Ami.BroAudio.Tests.TestAudioLibrary.Reflected;
 
 namespace Ami.BroAudio.Tests
 {
@@ -122,6 +123,44 @@ namespace Ami.BroAudio.Tests
             AssertRouting(mixer, dryTrack.name, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume, "A dry borrower");
             AssertRouting(mixer, wetTrack.name, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume,
                 $"{wetTrack.name}, still idle,");
+        }
+
+        /// <summary>
+        /// Drives a small pool of its own: exhausting the manager's takes enough voices for Unity to virtualize them,
+        /// which moves tracks on its own.
+        /// </summary>
+        [Test]
+        public void TopUpEffectRoutedSpares_WithFewIdleTracks_LeavesHalfOfThemDry()
+        {
+            SoundManager manager = SoundManager.Instance;
+            AudioMixer mixer = manager.AudioMixer;
+            AudioMixerGroup[] fewTracks = new AudioMixerGroup[4];
+            System.Array.Copy(mixer.FindMatchingGroups(BroName.GenericTrackName), fewTracks, fewTracks.Length);
+            AudioTrackObjectPool managerPool = TestAudioLibrary.GetPrivateField<AudioTrackObjectPool>(manager, Reflected.SoundManager.AudioTrackPool);
+            managerPool.RestIdleTracks(mixer);
+            try
+            {
+                AudioTrackObjectPool pool = new AudioTrackObjectPool(fewTracks);
+                pool.TopUpEffectRoutedSpares(mixer);
+
+                for (int i = 0; i < 2; i++)
+                {
+                    AudioMixerGroup dryTrack = pool.Extract(false, out bool isEffectRouted);
+                    Assert.IsFalse(isEffectRouted, $"Dry borrower {i} should find a track resting dry; it took {dryTrack.name}.");
+                    AssertRouting(mixer, dryTrack.name, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume, $"Dry borrower {i}");
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    AudioMixerGroup wetTrack = pool.Extract(true, out bool isEffectRouted);
+                    Assert.IsTrue(isEffectRouted, $"Effect-routed borrower {i} should find a spare; it took {wetTrack.name}.");
+                    AssertRouting(mixer, wetTrack.name, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume, $"Effect-routed borrower {i}");
+                }
+            }
+            finally
+            {
+                // The manager's pool owns the same groups and still has them down as resting dry.
+                managerPool.RestIdleTracks(mixer);
+            }
         }
 
         private static void AssertRouting(AudioMixer mixer, string trackName, float dryDb, float sendDb, string subject)

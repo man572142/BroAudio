@@ -4,16 +4,18 @@ using System.IO;
 using System.Linq;
 using Ami.BroAudio.Editor.Setting;
 using Ami.BroAudio.Tools;
+using Ami.Extension.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace Ami.BroAudio.Editor.Tests
 {
     /// <summary>
     /// Integrity of shipped data: the BroInstruction asset (read via <see cref="SerializedObject"/>, never
-    /// mutated) and EditorSetting's factory values.
+    /// mutated), the mixer's authored track levels and EditorSetting's factory values.
     /// <para>
     /// Checks the COMMITTED BroInstruction under <c>Resources~/Editor</c>, deserialized from disk since the
     /// <c>~</c> hides it from the AssetDatabase: the gitignored <c>Editor/Resources</c> copy can be stale either way.
@@ -42,6 +44,37 @@ namespace Ami.BroAudio.Editor.Tests
             }
             Assert.IsTrue(asset, $"{path} did not deserialize to a {nameof(BroInstruction)}.");
             return asset;
+        }
+
+        /// <summary>
+        /// A sound started before the mixer accepts SetFloat finds its track at this level. Reads the committed mixer: the
+        /// installed copy can be stale either way.
+        /// </summary>
+        [Test]
+        public void EveryPooledTrack_IsAuthoredAtFullVolumeInTheShippedMixer()
+        {
+            string shippedPath = Path.Combine(Application.dataPath, "BroAudio", "Resources~", BroName.MixerName + ".mixer");
+            string path = EnsureTempFolder() + "/Mixer.mixer";
+            File.Copy(shippedPath, path);
+            AssetDatabase.ImportAsset(path);
+            AudioMixer mixer = AssetDatabase.LoadAssetAtPath<AudioMixer>(path);
+            Assert.IsTrue(mixer, $"{shippedPath} did not import as an AudioMixer.");
+
+            List<string> offLevel = new List<string>();
+            foreach (string prefix in new[] { BroName.GenericTrackName, BroName.DominatorTrackName })
+            {
+                AudioMixerGroup[] tracks = mixer.FindMatchingGroups(prefix);
+                Assert.IsNotEmpty(tracks, $"Non-vacuity: the shipped mixer should have {prefix} groups.");
+                foreach (AudioMixerGroup track in tracks)
+                {
+                    Assert.IsTrue(BroAudioReflection.TryGetAuthoredVolume(track, out float volume), $"{track.name} should have an authored level.");
+                    if (!Mathf.Approximately(volume, 0f))
+                    {
+                        offLevel.Add($"{track.name} ({volume} dB)");
+                    }
+                }
+            }
+            Assert.IsEmpty(offLevel, "Shipped tracks not authored at 0 dB: " + string.Join(", ", offLevel));
         }
 
         /// <summary>

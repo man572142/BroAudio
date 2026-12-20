@@ -97,7 +97,9 @@ Volume composes at two levels: a linear product inside each player, and master v
 ### Returned tracks go back to the right pool, at rest
 
 - **Behavior**: `IAudioMixerPool.ReturnTrack` recycles to the Generic or Dominator pool. `ResetTrackBeforeReturn` first puts the track at rest: dry at 0 dB with the send muted, or, when the player was effect-routed, the dry track muted and the send at 0 dB. `AudioTrackObjectPool` remembers which idle tracks rest effect-routed, and `GetTrack` prefers one routed the way the borrower needs, so the borrower changes no mixer level at its onset. `SoundManager.RestIdleTracks` puts every idle track at rest once the mixer accepts `SetFloat` whatever level the mixer asset authors.
-- **Observable**: sequential plays past the pool size get reused groups, never null or a warning.
+- **Spare effect-routed tracks**: while any audio type has an effect on, `AudioTrackObjectPool.TopUpEffectRoutedSpares` keeps a few idle tracks effect-routed, topped up on `SetEffect` and each time an effect-routed player borrows one, and never more than the idle tracks left dry. Removing the effect leaves them routed; dry borrowers pass over them while a dry track is left.
+- **Authored level**: the mixer asset authors every pooled track at 0 dB, because a player started before the mixer accepts `SetFloat` uses its track as authored.
+- **Observable**: sequential plays past the pool size get reused groups, never null or a warning. A spare reads `MinDecibelVolume` on its track parameter and 0 dB on its send while no player holds it. The authored level is what `GetFloat` reads in Play Mode after `AudioMixer.ClearFloat`, or `BroAudioReflection.TryGetAuthoredVolume` in the Editor. The onset itself needs the listener's mix (`OnAudioFilterRead`).
 
 ### A track effect moves volume to the send parameter
 
