@@ -86,6 +86,13 @@ namespace Ami.BroAudio.Runtime
 #endif
 
         internal double ScheduledPlaybackWarmUpTime { get; private set; } = AudioConstant.MixerWarmUpTime;
+
+        /// <summary>
+        /// How long after a frame's mixer write a voice can start without hearing the write ramp: the write reaches the
+        /// audio thread with the frame's audio update and ramps over the next DSP buffer, and one more buffer can begin
+        /// before that update.
+        /// </summary>
+        internal double TrackSettleTime { get; private set; } = AudioConstant.MixerWarmUpTime;
         public AudioMixer AudioMixer => _broAudioMixer;
         WaitForEndOfFrame IAudioMixerPool.WaitForAudioMixerInitialization => _waitForAudioMixerParametersAvailable;
 
@@ -103,13 +110,13 @@ namespace Ami.BroAudio.Runtime
                 return;
             }
 
-            CacheScheduledPlaybackWarmUpTime();
+            CacheDspBufferTimings();
             _audioPlayerPool = new AudioPlayerObjectPool(_audioPlayerPrefab, transform, Setting.DefaultAudioPlayerPoolSize);
             AudioMixerGroup[] mixerGroups = _broAudioMixer.FindMatchingGroups(GenericTrackName);
             AudioMixerGroup[] dominatorGroups = _broAudioMixer.FindMatchingGroups(DominatorTrackName);
             
-            _audioTrackPool = new AudioTrackObjectPool(mixerGroups);
-            _dominatorTrackPool = new AudioTrackObjectPool(dominatorGroups, true);
+            _audioTrackPool = new AudioTrackObjectPool(mixerGroups, TrackSettleTime);
+            _dominatorTrackPool = new AudioTrackObjectPool(dominatorGroups, TrackSettleTime, true);
 
             InitBank();
             _automationHelper = new EffectAutomationHelper(this, _broAudioMixer);
@@ -123,22 +130,21 @@ namespace Ami.BroAudio.Runtime
 
         private void Start()
         {
-            if (_audioTrackPool != null)
-            {
-                StartCoroutine(RestIdleTracksOnceMixerAccepts(_waitForAudioMixerParametersAvailable));
-            }
             _waitForAudioMixerParametersAvailable = null;
         }
 
-        private void CacheScheduledPlaybackWarmUpTime()
+        private void CacheDspBufferTimings()
         {
             AudioSettings.GetDSPBufferSize(out int bufferLength, out int numBuffers);
             int outputSampleRate = AudioSettings.outputSampleRate;
             if (bufferLength <= 0 || numBuffers <= 0 || outputSampleRate <= 0)
             {
                 ScheduledPlaybackWarmUpTime = AudioConstant.MixerWarmUpTime;
+                TrackSettleTime = AudioConstant.MixerWarmUpTime;
                 return;
             }
+
+            TrackSettleTime = 2d * bufferLength / outputSampleRate;
 
             double outputLatency = (double)bufferLength * numBuffers / outputSampleRate;
             // This handover path wakes on frames rather than DSP ticks, so keep the historical fallback as a floor.
@@ -330,7 +336,6 @@ namespace Ami.BroAudio.Runtime
         {
             var parameter = new AudioTypePlaybackPreference.SetEffectParameter() { EffectType = effectType, Mode = mode};
             SetPlaybackPrefByType(targetType, parameter, AudioTypePlaybackPreference.OnSetEffect);
-            TopUpSparesIfAnyEffectIsOn();
 
             foreach (var player in GetCurrentAudioPlayers())
             {
@@ -394,70 +399,28 @@ namespace Ami.BroAudio.Runtime
             return false;
         }
 
-        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType, bool preferEffectRouted, out bool isEffectRouted)
+        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType, out double restDspTime)
         {
-            isEffectRouted = false;
-            switch (trackType)
+            restDspTime = 0d;
+            return trackType switch
             {
-                case AudioTrackType.Generic:
-                    AudioMixerGroup track = _audioTrackPool.Extract(preferEffectRouted, out isEffectRouted);
-                    if (preferEffectRouted)
-                    {
-                        TopUpSparesIfAnyEffectIsOn();
-                    }
-                    return track;
-                case AudioTrackType.Dominator:
-                    return _dominatorTrackPool.Extract();
-                default:
-                    return null;
-            }
+                AudioTrackType.Generic => _audioTrackPool.Extract(out restDspTime),
+                AudioTrackType.Dominator => _dominatorTrackPool.Extract(out restDspTime),
+                _ => null,
+            };
         }
 
-        void IAudioMixerPool.ReturnTrack(AudioTrackType trackType, AudioMixerGroup track, bool isEffectRouted)
+        void IAudioMixerPool.ReturnTrack(AudioTrackType trackType, AudioMixerGroup track)
         {
             switch (trackType)
             {
                 case AudioTrackType.Generic:
-                    _audioTrackPool.Recycle(track, isEffectRouted);
+                    _audioTrackPool.Recycle(track);
                     break;
                 case AudioTrackType.Dominator:
                     _dominatorTrackPool.Recycle(track);
                     break;
             }
-        }
-
-        private void TopUpSparesIfAnyEffectIsOn()
-        {
-            // Until the mixer is ready it ignores SetFloat, and RestIdleTracksOnceMixerAccepts tops up the spares instead.
-            bool isMixerReady = _waitForAudioMixerParametersAvailable == null;
-            if (isMixerReady && IsAnyAudioTypeUsingEffect())
-            {
-                _audioTrackPool.TopUpEffectRoutedSpares(_broAudioMixer);
-            }
-        }
-
-        private bool IsAnyAudioTypeUsingEffect()
-        {
-            foreach (var pref in _audioTypePref.Values)
-            {
-                if (pref.EffectType != EffectType.None)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// Puts every idle track at rest (dry at 0 dB, send muted) whatever level the mixer asset authors, so a borrower
-        /// never moves its track at onset (<c>AudioPlayer._sourceAnchor</c>).
-        /// </summary>
-        private IEnumerator RestIdleTracksOnceMixerAccepts(WaitForEndOfFrame waitForMixer)
-        {
-            yield return waitForMixer;
-            _audioTrackPool.RestIdleTracks(_broAudioMixer);
-            _dominatorTrackPool.RestIdleTracks(_broAudioMixer);
-            TopUpSparesIfAnyEffectIsOn();
         }
 
         // For those which may be played in the future.

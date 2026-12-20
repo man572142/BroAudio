@@ -7,7 +7,6 @@ namespace Ami.BroAudio.Runtime
     [RequireComponent(typeof(AudioSource))]
     public partial class AudioPlayer : MonoBehaviour, IAudioPlayer, IPlayable, IRecyclable<AudioPlayer>
     {
-        private double _secondsUntilScheduledStart;
         private double _pauseDspTime;
         private double _playbackEndDspTime;
         // True when _pref.ScheduledEndTime was computed from the clip's duration (and may therefore be
@@ -19,8 +18,12 @@ namespace Ami.BroAudio.Runtime
             if (_pref.ScheduledStartTime > 0d) // Scheduled has higher priority than clip.delay
             {
                 var dspTime = AudioSettings.dspTime;
+                // A start that comes before the track settles is moved to when it does (see _sourceAnchor).
+                if (_trackSettledDspTime > System.Math.Max(_pref.ScheduledStartTime, dspTime))
+                {
+                    ShiftScheduledTimes(_trackSettledDspTime - _pref.ScheduledStartTime);
+                }
                 AudioSource.PlayScheduled(System.Math.Max(_pref.ScheduledStartTime, dspTime));
-                _secondsUntilScheduledStart = _pref.ScheduledStartTime - dspTime;
             }
 
             ScheduleEndTime();
@@ -137,7 +140,6 @@ namespace Ami.BroAudio.Runtime
             if (_pref.ScheduledStartTime > 0d)
             {
                 _pref.ScheduledStartTime += delta;
-                _secondsUntilScheduledStart += delta;
                 if (AudioSource.isPlaying && _pref.ScheduledStartTime > AudioSettings.dspTime)
                 {
                     AudioSource.SetScheduledStartTime(_pref.ScheduledStartTime);
@@ -159,11 +161,6 @@ namespace Ami.BroAudio.Runtime
 
         IAudioPlayer ISchedulable.SetScheduledStartTime(double dspTime)
         {
-            if (_pref.ScheduledStartTime > 0d)
-            {
-                // Recalculate the time when WaitForScheduledStartTime() is already running
-                _secondsUntilScheduledStart += dspTime - _pref.ScheduledStartTime;
-            }
             _pref.ScheduledStartTime = dspTime;
 
             // isPlaying will return true once it's scheduled, even if it's not actually playing
@@ -208,12 +205,15 @@ namespace Ami.BroAudio.Runtime
             }
         }
 
+        /// <summary>
+        /// Waits on the audio clock, which the voice starts by and the outgoing clip's fade-out waits on: a Chained
+        /// crossfade's two fades then start in the same frame.
+        /// </summary>
         private IEnumerator WaitForScheduledStartTime()
         {
-            while (_secondsUntilScheduledStart > 0)
+            while (AudioSettings.dspTime < _pref.ScheduledStartTime)
             {
                 yield return null;
-                _secondsUntilScheduledStart -= Utility.GetDeltaTime();
             }
         }
     }

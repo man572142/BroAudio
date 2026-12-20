@@ -57,16 +57,18 @@ namespace Ami.BroAudio.Runtime
             }
 
             ResetTrackBeforeReturn(mixer);
-            Mixer?.ReturnTrack(AudioTrackType.Generic, track, RestsEffectRouted);
-            AudioSource.volume = UnroutedSourceLevel;
-            AudioTrack = null;
+            Mixer?.ReturnTrack(AudioTrackType.Generic, track);
+            // Once unrouted (no mixer group), the source plays at AudioSource.volume directly to the listener, so it
+            // takes the player's whole level.
+            AudioSource.volume = CurrentLevel.ClampNormalize();
+            AudioTrack = null; // clears outputAudioMixerGroup and the cached track/send names
             _trackReleasedByVirtual = true;
             _virtualElapsed = 0f;
         }
 
         private void ReacquireVirtualTrack()
         {
-            var track = Mixer.GetTrack(AudioTrackType.Generic, IsUsingTrackEffect, out bool isTrackEffectRouted);
+            var track = Mixer.GetTrack(AudioTrackType.Generic, out _trackSettledDspTime);
             if (track == null)
             {
                 // Pool still exhausted; stay released and retry next frame. The source remains
@@ -77,12 +79,16 @@ namespace Ami.BroAudio.Runtime
             AudioTrack = track;
             _trackReleasedByVirtual = false;
 
-            // The source already carries the level, and a track at rest adds nothing: keep it as the anchor.
-            SetSourceAnchor(ToAnchor(AudioSource.volume));
-            MatchTrackRouting(track.audioMixer, isTrackEffectRouted);
+            // The voice is audible again and its source carries its level, so the track starts under it at rest.
+            SetSourceAnchor(ToSourceAnchor(CurrentLevel));
+            if (IsUsingTrackEffect)
+            {
+                // The track rests dry (see AudioTrackObjectPool).
+                track.audioMixer.SafeSetFloat(GetCurrentTrackName(), AudioConstant.MinDecibelVolume);
+            }
 
-            // _mixerDecibelVolume is UnSet, so UpdateVolume recomputes from the faders and writes
-            // to VolumeParaName, which routes to the send param automatically when effects are active.
+            // _mixerDecibelVolume is UnSet, so UpdateVolume recomputes from the faders and writes to VolumeParaName,
+            // which is the send while effects are active.
             UpdateVolume();
         }
     }

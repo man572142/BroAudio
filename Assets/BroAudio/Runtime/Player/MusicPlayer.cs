@@ -64,7 +64,30 @@ namespace Ami.BroAudio.Runtime
             return this;
         }
 
-        public void DoTransition(ref PlaybackPreference pref)
+        /// <summary>
+        /// Sets the fade-in the transition gives this player. Call it before the player sets its starting level, which
+        /// decides whether the voice starts on its source or waits for its track.
+        /// </summary>
+        public void SetTransitionFadeIn(ref PlaybackPreference pref)
+        {
+            if (!NeedTransition)
+            {
+                return;
+            }
+
+            float fadeIn = _transition switch
+            {
+                Transition.Immediate => 0f,
+                Transition.OnlyFadeOut => 0f,
+                Transition.OnlyFadeIn => _overrideFade,
+                Transition.Default => _overrideFade,
+                Transition.CrossFade => _overrideFade,
+                _ => throw new ArgumentOutOfRangeException(),
+            };
+            pref.SetNextFadeIn(fadeIn);
+        }
+
+        public void DoTransition()
         {
             // No prior BGM, this player is already current (pause/resume or same-instance replay), or the prior player is gone — stopping it would self-stop mid-PlayControl or double-recycle it.
             if (!NeedTransition)
@@ -74,7 +97,6 @@ namespace Ami.BroAudio.Runtime
             }
 
             HandleCurrentBGM();
-            HandleNewBGM(ref pref);
             
             void HandleCurrentBGM()
             {
@@ -89,20 +111,6 @@ namespace Ami.BroAudio.Runtime
                     StopCurrentPlayer();
                     CurrentBGMPlayer = Instance;
                 }
-            }
-
-            void HandleNewBGM(ref PlaybackPreference pref)
-            {
-                float fadeIn = _transition switch
-                {
-                    Transition.Immediate => 0f,
-                    Transition.OnlyFadeOut => 0f,
-                    Transition.OnlyFadeIn => _overrideFade,
-                    Transition.Default => _overrideFade,
-                    Transition.CrossFade => _overrideFade,
-                    _ => throw new ArgumentOutOfRangeException(),
-                };
-                pref.SetNextFadeIn(fadeIn);
             }
         }
 
