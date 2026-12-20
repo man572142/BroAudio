@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.ExceptionServices;
 using Ami.BroAudio.Data;
 using Ami.BroAudio.Tests;
+using Ami.BroAudio.Tools;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Audio;
 using Object = UnityEngine.Object;
 
 namespace Ami.BroAudio.Editor.Tests
@@ -179,6 +182,21 @@ namespace Ami.BroAudio.Editor.Tests
             }
             _tempFolderCreated = true;
             return TempFolder;
+        }
+
+        /// <summary>
+        /// Imports a temp copy of the committed mixer, which the <c>~</c> folder hides from the AssetDatabase. The
+        /// installed copy in Resources can be stale.
+        /// </summary>
+        protected AudioMixer CopyShippedMixer()
+        {
+            string shippedPath = Path.Combine(Application.dataPath, "BroAudio", "Resources~", BroName.MixerName + ".mixer");
+            string path = EnsureTempFolder() + "/Mixer.mixer";
+            File.Copy(shippedPath, path);
+            AssetDatabase.ImportAsset(path);
+            AudioMixer mixer = AssetDatabase.LoadAssetAtPath<AudioMixer>(path);
+            Assert.IsTrue(mixer, $"{shippedPath} did not import as an AudioMixer.");
+            return mixer;
         }
 
         /// <summary>Exercises SerializedProperty code without touching disk. Destroyed in TearDown.</summary>

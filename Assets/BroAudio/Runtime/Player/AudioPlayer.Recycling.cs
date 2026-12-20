@@ -42,13 +42,15 @@ namespace Ami.BroAudio.Runtime
             
             if (TryGetMixerAndTrack(out var mixer, out var track))
             {
-                SilenceTrackBeforeReturn(mixer);
-                Mixer?.ReturnTrack(TrackType, track);
+                ResetTrackBeforeReturn(mixer);
+                Mixer?.ReturnTrack(TrackType, track, RestsEffectRouted);
             }
             TrackType = AudioTrackType.Generic;
+            CurrentActiveTrackEffects = EffectType.None;
 #if !UNITY_WEBGL
             _trackReleasedByVirtual = false;
             _virtualElapsed = 0f;
+            ResetSourceAnchor();
 #endif
             Mixer?.ReturnPlayer(this);
 
@@ -88,8 +90,6 @@ namespace Ami.BroAudio.Runtime
 
             _proxy?.Dispose();
             _proxy = null;
-            // Only the unrouted paths (pool exhausted, virtualized) drive loudness through the source itself,
-            // but the next borrower of this player relies on the track for it.
             AudioSource.volume = AudioConstant.FullVolume;
         }
 

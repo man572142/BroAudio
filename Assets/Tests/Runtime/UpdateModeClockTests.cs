@@ -16,7 +16,7 @@ namespace Ami.BroAudio.Tests
     /// proves it. Both check two call sites with their own GetDeltaTime() call - a clip FadeIn (Fader) and
     /// SetMasterVolume's coroutine.
     /// <para>
-    /// No local teardown: the base fixture restores timeScale and drains the master fade. Not gated on
+    /// No local teardown: the base fixture restores timeScale and resets the master volume. Not gated on
     /// RequireRealtimeAudioClock: every value asserted here runs on the frame clock.
     /// </para>
     /// </summary>

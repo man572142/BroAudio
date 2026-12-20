@@ -37,6 +37,9 @@ namespace Ami.BroAudio.Tests
 
         private static AudioListener _listener;
 
+        /// <summary>The run-wide listener; a component with OnAudioFilterRead on its GameObject hears the final mix.</summary>
+        protected static AudioListener Listener => _listener;
+
         private readonly List<UnityEngine.Object> _createdObjects = new List<UnityEngine.Object>();
         private readonly List<Action<IAudioPlayer>> _bgmSubscriptions = new List<Action<IAudioPlayer>>();
         private string _settingSnapshot;
@@ -117,18 +120,6 @@ namespace Ami.BroAudio.Tests
         private const float DrainTimeoutSeconds = 5f;
 
         /// <summary>
-        /// Identical Master readings that end the drain once movement was seen. Longer than
-        /// <see cref="QuietMasterFrames"/>: near its end a fade's ease can repeat a float on adjacent frames.
-        /// </summary>
-        private const int SteadyMasterFrames = 5;
-
-        /// <summary>
-        /// Identical Master readings that end the drain when no movement was seen - the cost every test
-        /// pays. A running fade moves far more than epsilon per frame, so one comparison detects it.
-        /// </summary>
-        private const int QuietMasterFrames = 2;
-
-        /// <summary>
         /// The suffix EffectAutomationHelper.Tweak appends for the second pole of a FourPole filter, i.e.
         /// the Effect_LowPass2 / Effect_HighPass2 exposed parameters.
         /// </summary>
@@ -167,9 +158,6 @@ namespace Ami.BroAudio.Tests
             _createdObjects.Clear();
             yield return null;
 
-            // After the destruction, so a master fade that an OnDisable started is drained too.
-            yield return DrainMasterVolumeFade(leaks);
-
 #if !UNITY_WEBGL
             // Deliberately before the RuntimeSetting restore below: whether resetting a low/high pass also
             // covers the filter's second pole is decided from Setting.AudioFilterSlope as it stands now.
@@ -205,6 +193,7 @@ namespace Ami.BroAudio.Tests
             _bgmSubscriptions.Clear();
 
             yield return VerifyGlobalStateRestored(leaks);
+            RestIdleTracks();
 
             ReportLeaks(leaks);
         }
@@ -387,57 +376,25 @@ namespace Ami.BroAudio.Tests
         }
 
         /// <summary>
-        /// Waits until nothing writes the Master mixer parameter: the SetVolume(FullVolume, 0f) below cannot
-        /// cancel a fade a test left in flight (TEST_FINDINGS #51).
-        /// <para>
-        /// Waits for the reading to stop moving, not for a value: a live fade rewrites Master every frame, so
-        /// a steady reading is the coroutine's observable end however it ended. Inert on WebGL, where
-        /// SetMasterVolume fades the players instead of this parameter.
-        /// </para>
+        /// Idle tracks keep their last player's routing, so one test's effect decides which track the next test
+        /// borrows. Runs last: removing an effect can still open spare tracks while another is on.
         /// </summary>
-        private static IEnumerator DrainMasterVolumeFade(List<string> leaks)
+        private static void RestIdleTracks()
         {
             if (!SoundManager.HasInstance)
             {
-                yield break;
+                return;
             }
 
-            AudioMixer mixer = SoundManager.Instance.AudioMixer;
-            if (!mixer || !mixer.SafeGetFloat(BroName.MasterTrackName, out float lastDb))
-            {
-                // Nothing observable; tests that care assert on Master themselves.
-                yield break;
-            }
+            SoundManager manager = SoundManager.Instance;
+            AudioTrackObjectPool pool = TestAudioLibrary.GetPrivateField<AudioTrackObjectPool>(manager, TestAudioLibrary.Reflected.SoundManager.AudioTrackPool);
+            pool.RestIdleTracks(manager.AudioMixer);
+        }
 
-            float deadline = Time.realtimeSinceStartup + DrainTimeoutSeconds;
-            int requiredSteadyFrames = QuietMasterFrames;
-            int steadyFrames = 0;
-            while (steadyFrames < requiredSteadyFrames)
-            {
-                if (Time.realtimeSinceStartup > deadline)
-                {
-                    leaks.Add($"the master volume was still being rewritten every frame after {DrainTimeoutSeconds}s " +
-                              $"(last read {lastDb:F2}dB), i.e. a SetMasterVolume fade is still running");
-                    yield break;
-                }
-
-                yield return null;
-                if (!mixer.SafeGetFloat(BroName.MasterTrackName, out float db))
-                {
-                    continue;
-                }
-
-                if (Mathf.Approximately(db, lastDb))
-                {
-                    steadyFrames++;
-                }
-                else
-                {
-                    requiredSteadyFrames = SteadyMasterFrames;
-                    steadyFrames = 0;
-                }
-                lastDb = db;
-            }
+        protected static float ReadDb(AudioMixer mixer, string parameterName)
+        {
+            Assert.IsTrue(mixer.GetFloat(parameterName, out float db), $"{parameterName} should be an exposed mixer parameter.");
+            return db;
         }
 
 #if !UNITY_WEBGL
@@ -585,6 +542,23 @@ namespace Ami.BroAudio.Tests
         /// </summary>
         protected static AudioPlayer InstanceOf(IAudioPlayer player)
             => player is AudioPlayerInstanceWrapper wrapper ? (AudioPlayer)wrapper : null;
+
+        /// <summary>
+        /// The level a player's voice reaches the mix at: <c>AudioSource.volume</c> times the mixer channel it plays
+        /// through (its track, or the track's effect send while effect-routed), whichever of the two carries it.
+        /// </summary>
+        protected static float AppliedLevel(IAudioPlayer player)
+        {
+            float level = player.AudioSource.volume;
+            AudioMixerGroup track = player.AudioSource.outputAudioMixerGroup;
+            if (track)
+            {
+                string channel = InstanceOf(player).IsUsingTrackEffect ? track.name + BroName.EffectParaNameSuffix : track.name;
+                Assert.IsTrue(track.audioMixer.GetFloat(channel, out float db), $"{channel} should be an exposed mixer parameter.");
+                level *= Mathf.Pow(10f, db / 20f);
+            }
+            return level;
+        }
         #endregion
 
         #region Waiting

@@ -60,8 +60,8 @@ namespace Ami.BroAudio.Runtime
 
         [SerializeField] AudioPlayer _audioPlayerPrefab = null;
         private AudioPlayerObjectPool _audioPlayerPool = null;
-        private ObjectPool<AudioMixerGroup> _audioTrackPool = null;
-        private ObjectPool<AudioMixerGroup> _dominatorTrackPool = null;
+        private AudioTrackObjectPool _audioTrackPool = null;
+        private AudioTrackObjectPool _dominatorTrackPool = null;
 
         [SerializeField] AudioMixer _broAudioMixer = null;
 
@@ -123,6 +123,10 @@ namespace Ami.BroAudio.Runtime
 
         private void Start()
         {
+            if (_audioTrackPool != null)
+            {
+                StartCoroutine(RestIdleTracksOnceMixerAccepts(_waitForAudioMixerParametersAvailable));
+            }
             _waitForAudioMixerParametersAvailable = null;
         }
 
@@ -193,12 +197,14 @@ namespace Ami.BroAudio.Runtime
 
         private void SetMasterVolume(float targetVol, float fadeTime)
         {
+            // Even if the volume is already at the target: a running fade would move it away again.
+            this.SafeStopCoroutine(_masterVolumeCoroutine);
 #if UNITY_WEBGL
             if (!Mathf.Approximately(WebGLMasterVolume, targetVol))
             {
                 if (fadeTime > 0f)
                 {
-                    this.RestartCoroutine(SetMasterVolume(WebGLMasterVolume, targetVol, fadeTime), ref _masterVolumeCoroutine);
+                    _masterVolumeCoroutine = StartCoroutine(SetMasterVolume(WebGLMasterVolume, targetVol, fadeTime));
                 }
                 else
                 {
@@ -242,7 +248,7 @@ namespace Ami.BroAudio.Runtime
 
                 if(fadeTime != 0f)
                 {
-                    this.RestartCoroutine(SetMasterVolume(currentVol, targetVol, fadeTime), ref _masterVolumeCoroutine);
+                    _masterVolumeCoroutine = StartCoroutine(SetMasterVolume(currentVol, targetVol, fadeTime));
                 }
                 else
                 {
@@ -324,6 +330,7 @@ namespace Ami.BroAudio.Runtime
         {
             var parameter = new AudioTypePlaybackPreference.SetEffectParameter() { EffectType = effectType, Mode = mode};
             SetPlaybackPrefByType(targetType, parameter, AudioTypePlaybackPreference.OnSetEffect);
+            TopUpSparesIfAnyEffectIsOn();
 
             foreach (var player in GetCurrentAudioPlayers())
             {
@@ -387,24 +394,70 @@ namespace Ami.BroAudio.Runtime
             return false;
         }
 
-        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType) => trackType switch
+        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType, bool preferEffectRouted, out bool isEffectRouted)
         {
-            AudioTrackType.Generic => _audioTrackPool.Extract(),
-            AudioTrackType.Dominator => _dominatorTrackPool.Extract(),
-            _ => null,
-        };
+            isEffectRouted = false;
+            switch (trackType)
+            {
+                case AudioTrackType.Generic:
+                    AudioMixerGroup track = _audioTrackPool.Extract(preferEffectRouted, out isEffectRouted);
+                    if (preferEffectRouted)
+                    {
+                        TopUpSparesIfAnyEffectIsOn();
+                    }
+                    return track;
+                case AudioTrackType.Dominator:
+                    return _dominatorTrackPool.Extract();
+                default:
+                    return null;
+            }
+        }
 
-        void IAudioMixerPool.ReturnTrack(AudioTrackType trackType, AudioMixerGroup track)
+        void IAudioMixerPool.ReturnTrack(AudioTrackType trackType, AudioMixerGroup track, bool isEffectRouted)
         {
             switch (trackType)
             {
                 case AudioTrackType.Generic:
-                    _audioTrackPool.Recycle(track);
+                    _audioTrackPool.Recycle(track, isEffectRouted);
                     break;
                 case AudioTrackType.Dominator:
                     _dominatorTrackPool.Recycle(track);
                     break;
             }
+        }
+
+        private void TopUpSparesIfAnyEffectIsOn()
+        {
+            // Until the mixer is ready it ignores SetFloat, and RestIdleTracksOnceMixerAccepts tops up the spares instead.
+            bool isMixerReady = _waitForAudioMixerParametersAvailable == null;
+            if (isMixerReady && IsAnyAudioTypeUsingEffect())
+            {
+                _audioTrackPool.TopUpEffectRoutedSpares(_broAudioMixer);
+            }
+        }
+
+        private bool IsAnyAudioTypeUsingEffect()
+        {
+            foreach (var pref in _audioTypePref.Values)
+            {
+                if (pref.EffectType != EffectType.None)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Puts every idle track at rest (dry at 0 dB, send muted) whatever level the mixer asset authors, so a borrower
+        /// never moves its track at onset (<c>AudioPlayer._sourceAnchor</c>).
+        /// </summary>
+        private IEnumerator RestIdleTracksOnceMixerAccepts(WaitForEndOfFrame waitForMixer)
+        {
+            yield return waitForMixer;
+            _audioTrackPool.RestIdleTracks(_broAudioMixer);
+            _dominatorTrackPool.RestIdleTracks(_broAudioMixer);
+            TopUpSparesIfAnyEffectIsOn();
         }
 
         // For those which may be played in the future.

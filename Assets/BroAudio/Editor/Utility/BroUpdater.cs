@@ -10,6 +10,8 @@ using static Ami.BroAudio.Tools.BroName;
 using System.Collections.Generic;
 using Ami.BroAudio.Tools;
 using Ami.BroAudio.Editor.Setting;
+using Ami.Extension;
+using Ami.Extension.Reflection;
 using UnityEngine;
 
 public static class BroUpdater
@@ -17,6 +19,10 @@ public static class BroUpdater
     private const string DemoAudioAssetGUID = "6ae8d9cb032bc1c40a8f7d4bd78c9337";
     private static Version PlaybackGroupFirstReleasedVersion => new Version(2,0,0);
     private static Version AssetBasedSoundIDFirstReleasedVersion => new Version(3,1,0);
+    private static Version MixerAutoSuspendOffFirstReleasedVersion => new Version(3,3,1);
+    private static Version MixerTracksAtFullVolumeFirstReleasedVersion => new Version(3,3,1);
+
+    private const string MixerEnableSuspendProperty = "m_EnableSuspend";
 
 #pragma warning disable CS0618 // Type or member is obsolete
     public static void Process(AudioMixer mixer, BroAudioData coreData)
@@ -57,6 +63,8 @@ public static class BroUpdater
         string corePath = mixerPath.Remove(mixerPath.LastIndexOf('/'));
 
         MoveEditorAssets(corePath);
+        DisableMixerAutoSuspend(mixer, currentVersion);
+        RaiseMutedMixerTracks(mixer, currentVersion);
         RemoveDemoAssetsIfNotExist(corePath, coreData);
 
         if (BroVersion.Version < AssetBasedSoundIDFirstReleasedVersion)
@@ -152,6 +160,66 @@ public static class BroUpdater
             }
             runtimeSetting.GlobalPlaybackGroup = globalPlaybackGroup;
             isDirty = true;
+        }
+    }
+
+    /// <summary>
+    /// A suspended mixer fades its first voice in over one DSP buffer when it first wakes after the audio engine starts
+    /// or resets, which swallows that sound's attack. The user's mixer is a copy of the shipped one, so it keeps the old
+    /// setting until upgraded.
+    /// </summary>
+    private static void DisableMixerAutoSuspend(AudioMixer mixer, Version oldVersion)
+    {
+        if (oldVersion >= MixerAutoSuspendOffFirstReleasedVersion || !mixer)
+        {
+            return;
+        }
+
+        var serializedMixer = new SerializedObject(mixer);
+        SerializedProperty enableSuspend = serializedMixer.FindProperty(MixerEnableSuspendProperty);
+        if (enableSuspend == null || !enableSuspend.boolValue)
+        {
+            return;
+        }
+
+        enableSuspend.boolValue = false;
+        serializedMixer.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssetIfDirty(mixer);
+    }
+
+    /// <summary>
+    /// A sound started before the mixer accepts SetFloat borrows its track at the authored level, so that level must be
+    /// the resting one (the onset constraint on <c>AudioPlayer._sourceAnchor</c>). Only tracks still muted, as older
+    /// versions shipped them, are raised.
+    /// </summary>
+    private static void RaiseMutedMixerTracks(AudioMixer mixer, Version oldVersion)
+    {
+        if (oldVersion >= MixerTracksAtFullVolumeFirstReleasedVersion || !mixer)
+        {
+            return;
+        }
+
+        bool isChanged = false;
+        foreach (string trackPrefix in new[] { GenericTrackName, DominatorTrackName })
+        {
+            foreach (AudioMixerGroup track in mixer.FindMatchingGroups(trackPrefix))
+            {
+                if (!BroAudioReflection.TryGetAuthoredVolume(track, out float volume))
+                {
+                    Debug.LogWarning(Utility.LogTitle + $"Can't read the track volumes of {mixer.name}. Please set its [{GenericTrackName}] and [{DominatorTrackName}] groups to 0 dB manually.");
+                    return;
+                }
+                if (volume <= AudioConstant.MinDecibelVolume)
+                {
+                    isChanged |= BroAudioReflection.TrySetAuthoredVolume(track, AudioConstant.FullDecibelVolume);
+                }
+            }
+        }
+
+        if (isChanged)
+        {
+            AssetDatabase.SaveAssetIfDirty(mixer);
+            AssetDatabase.ImportAsset(AssetDatabase.GetAssetPath(mixer), ImportAssetOptions.ForceUpdate);
         }
     }
 
