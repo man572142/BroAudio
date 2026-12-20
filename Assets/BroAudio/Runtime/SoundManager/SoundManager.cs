@@ -204,7 +204,7 @@ namespace Ami.BroAudio.Runtime
             {
                 if (fadeTime > 0f)
                 {
-                    this.RestartCoroutine(SetMasterVolume(WebGLMasterVolume, targetVol, fadeTime), ref _masterVolumeCoroutine);
+                    _masterVolumeCoroutine = StartCoroutine(SetMasterVolume(WebGLMasterVolume, targetVol, fadeTime));
                 }
                 else
                 {
@@ -248,7 +248,7 @@ namespace Ami.BroAudio.Runtime
 
                 if(fadeTime != 0f)
                 {
-                    this.RestartCoroutine(SetMasterVolume(currentVol, targetVol, fadeTime), ref _masterVolumeCoroutine);
+                    _masterVolumeCoroutine = StartCoroutine(SetMasterVolume(currentVol, targetVol, fadeTime));
                 }
                 else
                 {

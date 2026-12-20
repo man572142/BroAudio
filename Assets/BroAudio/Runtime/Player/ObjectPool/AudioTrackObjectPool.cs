@@ -66,7 +66,7 @@ namespace Ami.BroAudio.Runtime
         {
             while (_effectRoutedTracks.Count < SpareEffectRoutedTracks && IdleDryTrackCount > _effectRoutedTracks.Count + 1)
             {
-                AudioMixerGroup track = TakeIdleDryTrack();
+                AudioMixerGroup track = Extract(false, out _);
                 mixer.ChangeChannel(track.name, track.name + EffectParaNameSuffix, AudioConstant.FullDecibelVolume);
                 _effectRoutedTracks.Add(track);
                 // Borrowers search from the end, so a send that has just started opening is taken last.
@@ -76,19 +76,6 @@ namespace Ami.BroAudio.Runtime
 
         /// <summary>Counts never-used tracks too: they rest dry.</summary>
         private int IdleDryTrackCount => _audioMixerGroups.Length - _usedTrackCount + Pool.Count - _effectRoutedTracks.Count;
-
-        private AudioMixerGroup TakeIdleDryTrack()
-        {
-            if (_usedTrackCount < _audioMixerGroups.Length)
-            {
-                return CreateObject();
-            }
-
-            int index = Pool.FindIndex(x => !_effectRoutedTracks.Contains(x));
-            AudioMixerGroup track = Pool[index];
-            Pool.RemoveAt(index);
-            return track;
-        }
 
         /// <summary>
         /// Resets every track that isn't borrowed to rest dry: the track at 0 dB and its send (Generic tracks only) muted.
