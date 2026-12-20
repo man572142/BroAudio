@@ -47,18 +47,12 @@ namespace Ami.BroAudio.Editor.Tests
         }
 
         /// <summary>
-        /// A sound started before the mixer accepts SetFloat finds its track at this level. Reads the committed mixer: the
-        /// installed copy can be stale either way.
+        /// A sound started before the mixer accepts SetFloat finds its track at this level.
         /// </summary>
         [Test]
         public void EveryPooledTrack_IsAuthoredAtFullVolumeInTheShippedMixer()
         {
-            string shippedPath = Path.Combine(Application.dataPath, "BroAudio", "Resources~", BroName.MixerName + ".mixer");
-            string path = EnsureTempFolder() + "/Mixer.mixer";
-            File.Copy(shippedPath, path);
-            AssetDatabase.ImportAsset(path);
-            AudioMixer mixer = AssetDatabase.LoadAssetAtPath<AudioMixer>(path);
-            Assert.IsTrue(mixer, $"{shippedPath} did not import as an AudioMixer.");
+            AudioMixer mixer = CopyShippedMixer();
 
             List<string> offLevel = new List<string>();
             foreach (string prefix in new[] { BroName.GenericTrackName, BroName.DominatorTrackName })

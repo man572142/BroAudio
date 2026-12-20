@@ -209,7 +209,7 @@ restores.
 | E1 — shipped-data integrity | **covered** | `ShippedDataTests.cs`, which reads the **committed** `BroInstruction` asset under `Resources~/Editor` rather than the gitignored local copy, so a stale copy cannot hide or fake a gap, and the track levels of the committed mixer under `Resources~` for the same reason |
 | E2 — SerializedProperty operations | **covered** | `SerializedPropertyResetTests.cs`, `SerializedTransportTests.cs` |
 | E3 — clip editing | **covered** | `ClipEditingTests.cs`, including a failed `Trim` on a streaming clip (TEST_FINDINGS #61); the Save path's WAV bytes (header fields and 16-bit PCM conversion) by `ClipEditingTests.Save_EditedClip_WritesA16BitPcmHeaderWithTheClipsChannelsAndRate` and `Save_WritesEachSampleInterleavedAs16BitPcmTruncatedFromTimes32767` |
-| E4 — asset-writing paths | **covered** | `AssetWritingTests.cs`; the updater's mixer track-level step by `CoreDataAndUpdaterTests.RaiseMutedMixerTracks_*`, against a temp copy of the mixer |
+| E4 — asset-writing paths | **covered** | `AssetWritingTests.cs`; the updater's mixer track-level step by `CoreDataAndUpdaterTests.RaiseMutedMixerTracks_*` and the level an added track copies by `CoreDataAndUpdaterTests.DuplicateBroAudioTrack_*`, both against a temp copy of the mixer |
 
 ### Out of scope (Editor suite)
 

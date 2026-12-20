@@ -7,7 +7,6 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.TestTools;
-using Reflected = Ami.BroAudio.Tests.TestAudioLibrary.Reflected;
 
 namespace Ami.BroAudio.Tests
 {
@@ -34,19 +33,6 @@ namespace Ami.BroAudio.Tests
 
         /// <summary>Loss below this is mixer rounding, not a missing onset; losing the 10ms impact costs tens of dB.</summary>
         private const float AllowedLossDb = 1.5f;
-
-        private readonly List<string> _tracksAtAuthoredLevel = new List<string>();
-
-        /// <summary>Here rather than in the test body, so a failed wait can't leave the tracks off rest for later tests.</summary>
-        [TearDown]
-        public void RestTracksAtAuthoredLevel()
-        {
-            foreach (string trackName in _tracksAtAuthoredLevel)
-            {
-                SoundManager.Instance.AudioMixer.SetFloat(trackName, AudioConstant.FullDecibelVolume);
-            }
-            _tracksAtAuthoredLevel.Clear();
-        }
 
         [UnityTest]
         public IEnumerator Play_OfAClipWhoseEnergyIsInItsFirst10ms_IsNotAttenuatedByTheRecycledTrack()
@@ -82,7 +68,7 @@ namespace Ami.BroAudio.Tests
 
         /// <summary>
         /// A sound started before the mixer accepts SetFloat (the first Play Mode frame) plays on its track as the mixer
-        /// asset authors it. ClearFloat puts every track back at that level.
+        /// asset authors it. ClearFloat puts the tracks back at that level.
         /// </summary>
         [UnityTest]
         public IEnumerator Play_OnATrackAtItsAuthoredLevel_KeepsTheOnset()
@@ -95,13 +81,9 @@ namespace Ami.BroAudio.Tests
             yield return MeasureUnrouted(capture, clip, energy => referenceEnergy = energy);
 
             AudioMixer mixer = SoundManager.Instance.AudioMixer;
-            foreach (string prefix in new[] { BroName.GenericTrackName, BroName.DominatorTrackName })
+            foreach (AudioMixerGroup track in mixer.FindMatchingGroups(BroName.GenericTrackName))
             {
-                foreach (AudioMixerGroup track in mixer.FindMatchingGroups(prefix))
-                {
-                    _tracksAtAuthoredLevel.Add(track.name);
-                    mixer.ClearFloat(track.name);
-                }
+                mixer.ClearFloat(track.name);
             }
 
             yield return new WaitForSecondsRealtime(FlushSeconds);
@@ -133,9 +115,6 @@ namespace Ami.BroAudio.Tests
             MixCapture capture = Track(Listener.gameObject.AddComponent<MixCapture>());
             SoundID id = NewSound("EffectRoutedSfx", BroAudioType.SFX, Track(NewImpactClip(OverlappingClipSeconds)));
 
-            // Earlier tests may have left tracks resting effect-routed.
-            SoundManager manager = SoundManager.Instance;
-            TestAudioLibrary.GetPrivateField<AudioTrackObjectPool>(manager, Reflected.SoundManager.AudioTrackPool).RestIdleTracks(manager.AudioMixer);
             BroAudio.SetEffect(Effect.LowPass(300f), BroAudioType.SFX);
             yield return new WaitForSecondsRealtime(EffectSettleSeconds);
 
@@ -160,6 +139,7 @@ namespace Ami.BroAudio.Tests
             }
             Assert.AreEqual(OverlappingPlays, heldTracks.Count, "Precondition: every play should hold a track of its own.");
 
+            BroAudio.Stop(id, 0f);
             foreach (IAudioPlayer player in players)
             {
                 yield return WaitForRecycle(player, "an overlapping play to be recycled");

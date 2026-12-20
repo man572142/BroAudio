@@ -6,7 +6,6 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.TestTools;
-using Reflected = Ami.BroAudio.Tests.TestAudioLibrary.Reflected;
 
 namespace Ami.BroAudio.Tests
 {
@@ -132,34 +131,23 @@ namespace Ami.BroAudio.Tests
         [Test]
         public void TopUpEffectRoutedSpares_WithFewIdleTracks_LeavesHalfOfThemDry()
         {
-            SoundManager manager = SoundManager.Instance;
-            AudioMixer mixer = manager.AudioMixer;
+            AudioMixer mixer = SoundManager.Instance.AudioMixer;
             AudioMixerGroup[] fewTracks = new AudioMixerGroup[4];
             System.Array.Copy(mixer.FindMatchingGroups(BroName.GenericTrackName), fewTracks, fewTracks.Length);
-            AudioTrackObjectPool managerPool = TestAudioLibrary.GetPrivateField<AudioTrackObjectPool>(manager, Reflected.SoundManager.AudioTrackPool);
-            managerPool.RestIdleTracks(mixer);
-            try
-            {
-                AudioTrackObjectPool pool = new AudioTrackObjectPool(fewTracks);
-                pool.TopUpEffectRoutedSpares(mixer);
+            AudioTrackObjectPool pool = new AudioTrackObjectPool(fewTracks);
+            pool.TopUpEffectRoutedSpares(mixer);
 
-                for (int i = 0; i < 2; i++)
-                {
-                    AudioMixerGroup dryTrack = pool.Extract(false, out bool isEffectRouted);
-                    Assert.IsFalse(isEffectRouted, $"Dry borrower {i} should find a track resting dry; it took {dryTrack.name}.");
-                    AssertRouting(mixer, dryTrack.name, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume, $"Dry borrower {i}");
-                }
-                for (int i = 0; i < 2; i++)
-                {
-                    AudioMixerGroup wetTrack = pool.Extract(true, out bool isEffectRouted);
-                    Assert.IsTrue(isEffectRouted, $"Effect-routed borrower {i} should find a spare; it took {wetTrack.name}.");
-                    AssertRouting(mixer, wetTrack.name, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume, $"Effect-routed borrower {i}");
-                }
-            }
-            finally
+            for (int i = 0; i < 2; i++)
             {
-                // The manager's pool owns the same groups and still has them down as resting dry.
-                managerPool.RestIdleTracks(mixer);
+                AudioMixerGroup dryTrack = pool.Extract(false, out bool isEffectRouted);
+                Assert.IsFalse(isEffectRouted, $"Dry borrower {i} should find a track resting dry; it took {dryTrack.name}.");
+                AssertRouting(mixer, dryTrack.name, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume, $"Dry borrower {i}");
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                AudioMixerGroup wetTrack = pool.Extract(true, out bool isEffectRouted);
+                Assert.IsTrue(isEffectRouted, $"Effect-routed borrower {i} should find a spare; it took {wetTrack.name}.");
+                AssertRouting(mixer, wetTrack.name, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume, $"Effect-routed borrower {i}");
             }
         }
 
@@ -181,12 +169,6 @@ namespace Ami.BroAudio.Tests
             Assert.IsTrue(track, "Precondition: the player should hold a pooled mixer track.");
             StringAssert.StartsWith(BroName.GenericTrackName, track.name, "Precondition: the player should hold a generic track.");
             return track;
-        }
-
-        private static float ReadDb(AudioMixer mixer, string parameterName)
-        {
-            Assert.IsTrue(mixer.GetFloat(parameterName, out float db), $"{parameterName} should be an exposed mixer parameter.");
-            return db;
         }
     }
 #endif

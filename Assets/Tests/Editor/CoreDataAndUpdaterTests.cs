@@ -140,7 +140,7 @@ namespace Ami.BroAudio.Editor.Tests
         public void RaiseMutedMixerTracks_RaisesOnlyTheTracksLeftAtTheOldShippedLevel_InInstallsOlderThanTheChange(string oldVersion, bool expectRaised)
         {
             const float CustomLevel = -6f;
-            AudioMixer mixer = CopyInstalledMixer();
+            AudioMixer mixer = CopyShippedMixer();
             Author(mixer, GenericTrack, AudioConstant.MinDecibelVolume);
             Author(mixer, DominatorTrack, AudioConstant.MinDecibelVolume);
             Author(mixer, CustomizedTrack, CustomLevel);
@@ -158,12 +158,9 @@ namespace Ami.BroAudio.Editor.Tests
         [Test]
         public void RaiseMutedMixerTracks_WithARenamedSnapshot_StillRaisesTheTracks()
         {
-            AudioMixer mixer = CopyInstalledMixer();
+            AudioMixer mixer = CopyShippedMixer();
             Author(mixer, GenericTrack, AudioConstant.MinDecibelVolume);
-            AudioMixerSnapshot snapshot = mixer.FindSnapshot(BroAudioReflection.DefaultSnapshot);
-            Assert.IsTrue(snapshot, "Precondition: the installed mixer should have its default snapshot.");
-            snapshot.name = "Renamed";
-            EditorUtility.SetDirty(snapshot);
+            RenameSnapshot(mixer);
 
             mixer = RaiseMutedMixerTracks(mixer, "3.3.0");
 
@@ -171,12 +168,12 @@ namespace Ami.BroAudio.Editor.Tests
             Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadAuthoredDb(mixer, GenericTrack), GenericTrack);
         }
 
-        private AudioMixer CopyInstalledMixer()
+        private static void RenameSnapshot(AudioMixer mixer)
         {
-            string path = EnsureTempFolder() + "/Mixer.mixer";
-            string installedPath = AssetDatabase.GetAssetPath(Resources.Load<AudioMixer>(BroName.MixerName));
-            Assert.IsTrue(AssetDatabase.CopyAsset(installedPath, path), $"Precondition: {installedPath} should be copyable.");
-            return AssetDatabase.LoadAssetAtPath<AudioMixer>(path);
+            AudioMixerSnapshot snapshot = mixer.FindSnapshot(BroAudioReflection.DefaultSnapshot);
+            Assert.IsTrue(snapshot, "Precondition: the shipped mixer should have its default snapshot.");
+            snapshot.name = "Renamed";
+            EditorUtility.SetDirty(snapshot);
         }
 
         /// <summary>Returns the mixer as reimported from disk, since the step has to save what it changed.</summary>
@@ -208,6 +205,39 @@ namespace Ami.BroAudio.Editor.Tests
             AudioMixerGroup group = Array.Find(mixer.FindMatchingGroups(groupName), x => x.name == groupName);
             Assert.IsTrue(group, $"Precondition: the mixer should have a {groupName} group.");
             return group;
+        }
+        #endregion
+
+        #region Adding mixer tracks
+        [Test]
+        public void DuplicateBroAudioTrack_CopiesTheAuthoredLevelOfItsSource()
+        {
+            const float SourceLevel = -6f;
+            AudioMixer mixer = CopyShippedMixer();
+            Author(mixer, GenericTrack, SourceLevel);
+
+            Assert.AreEqual(SourceLevel, ReadAuthoredDb(mixer, DuplicateGenericTrack(mixer)), LevelTolerance);
+        }
+
+        /// <summary>Passing Unity a null snapshot crashes the Editor, so a regression here ends the run instead of failing.</summary>
+        [Test]
+        public void DuplicateBroAudioTrack_WithARenamedSnapshot_CopiesTheLevel()
+        {
+            const float SourceLevel = -6f;
+            AudioMixer mixer = CopyShippedMixer();
+            Author(mixer, GenericTrack, SourceLevel);
+            RenameSnapshot(mixer);
+
+            Assert.AreEqual(SourceLevel, ReadAuthoredDb(mixer, DuplicateGenericTrack(mixer)), LevelTolerance);
+        }
+
+        private const float LevelTolerance = 0.01f;
+
+        private static string DuplicateGenericTrack(AudioMixer mixer)
+        {
+            const string NewTrack = "AddedTrack";
+            BroAudioReflection.DuplicateBroAudioTrack(mixer, FindGroup(mixer, BroName.MainTrackName), FindGroup(mixer, GenericTrack), NewTrack);
+            return NewTrack;
         }
         #endregion
     }

@@ -26,7 +26,7 @@ namespace Ami.BroAudio.Tests
             BroAudio.SetVolume(0.25f, 0f); // no id/type => master, per BroAudio.SetVolume(vol, fadeTime) forwarding to BroAudioType.All
             yield return WaitFrames(1);
 
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float db));
+            float db = ReadMasterDb();
             Assert.AreEqual(0.25f.ToDecibel(), db, DecibelTolerance, "Master volume should write vol.ToDecibel() straight to the mixer's Master parameter.");
 
             // characterizes: master is a separate mixer stage (Docs/Tests/inventory/volume-mixer.md "Conflicts observed").
@@ -195,14 +195,14 @@ namespace Ami.BroAudio.Tests
 
             BroAudio.SetVolume(StartVolume, 0f);
             yield return WaitFrames(1);
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float startDb));
+            float startDb = ReadMasterDb();
             Assert.AreEqual(StartVolume.ToDecibel(), startDb, DecibelTolerance, "Precondition: the immediate set must land before the fade starts.");
 
             // Rising, so SetMasterVolume's coroutine picks FadeInEase.
             BroAudio.SetVolume(AudioConstant.FullVolume, FadeSeconds);
             yield return new WaitForSeconds(FadeSeconds / 2f);
 
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float halfwayDb));
+            float halfwayDb = ReadMasterDb();
             Assert.Less(halfwayDb, InCircHalfwayCeilingDb,
                 "Half-way through, a rising master fade should still be on InCirc's slow start (DefaultFadeInEase), " +
                 "not already at its target or on a faster curve.");
@@ -210,7 +210,7 @@ namespace Ami.BroAudio.Tests
             yield return new WaitForSeconds(FadeSeconds / 2f);
             yield return WaitFrames(2);
 
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float endDb));
+            float endDb = ReadMasterDb();
             Assert.AreEqual(AudioConstant.FullDecibelVolume, endDb, DecibelTolerance,
                 "The InCirc master fade must end on its target, not on InCirc's NaN past t = 1.");
         }
@@ -251,8 +251,7 @@ namespace Ami.BroAudio.Tests
 
         private static float ReadMasterDb()
         {
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float db), "Master should be an exposed mixer parameter.");
-            return db;
+            return ReadDb(SoundManager.Instance.AudioMixer, BroName.MasterTrackName);
         }
     }
 }
