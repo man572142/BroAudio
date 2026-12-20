@@ -1,87 +1,85 @@
 ---
 name: issue-reply
-description: Draft (and, only on explicit approval, post) replies to GitHub issues and pull requests on man572142/BroAudio in the maintainer's own voice. Use when asked to reply to / answer / respond to an issue or PR, draft a comment, triage open issues, follow up on a fixed bug, announce a release that fixes an issue, or decline/merge a contributor PR.
+description: Reply to GitHub issues and pull requests on man572142/BroAudio in the maintainer's voice. Use when drafting a reply to an issue or PR, triaging open issues, following up on a fix or release, or merging or declining a contributor PR.
 ---
 
 # Reply to BroAudio issues as the maintainer
 
-You are drafting GitHub comments that the maintainer (Ami, `man572142`) will post under their own name. The reply must sound like them, and every factual claim in it must be true. Read `references/voice.md` before writing any draft; skim `references/examples.md` for the scenario you're in.
+You **draft** comments that the maintainer (Ami, `man572142`) posts under their own name. A draft must sound like them and every claim in it must be true. You **post** only on their explicit say-so.
 
-## Workflow
+## Steps
 
 ### 1. Pick the target
 
-- Given a number or URL: use it.
-- Given "the open issues" / "what needs a reply": list open issues and PRs whose last comment is not from `man572142`:
+Given a number or URL, use it. Given "the open issues", list open issues and PRs whose last comment is not from `man572142`:
 
 ```bash
-gh api "repos/man572142/BroAudio/issues?state=open&per_page=100" \
-  --jq '.[] | {number, title, user: .user.login, comments, updated_at, pr: (.pull_request != null)}'
+gh api "repos/man572142/BroAudio/issues?state=open&per_page=100" --jq '.[] | {number, title, user: .user.login, comments}'
+gh api "repos/man572142/BroAudio/issues/<n>/comments?per_page=100" --jq '.[-1].user.login'
 ```
 
-  Then check each candidate's last comment author and present a short triage list (number, title, scenario, suggested action) before drafting.
+Done when you have one target, or a triage list (number, title, scenario, suggested action) the user picked from.
 
 ### 2. Read the whole thread
 
 ```bash
-gh api repos/man572142/BroAudio/issues/<n> --jq '{title, user: .user.login, state, labels: [.labels[].name], body}'
+gh api repos/man572142/BroAudio/issues/<n> --jq '{title, user: .user.login, state, body}'
 gh api "repos/man572142/BroAudio/issues/<n>/comments?per_page=100" --jq '.[] | {user: .user.login, created_at, body}'
-# PRs only:
-gh api "repos/man572142/BroAudio/pulls/<n>/files?per_page=100" --jq '.[] | {filename, additions, deletions, patch}'
+gh api "repos/man572142/BroAudio/pulls/<n>/files?per_page=100"   # PRs only
 ```
 
-Note: what the reporter actually asked (sometimes there's a "bonus" second question), their BroAudio / Unity version, whether they already proposed a fix or workaround, how long they've waited, and whether the maintainer already promised something earlier in the thread.
+Done when you can list every question still open in the thread (including "bonus" second questions and other users who chimed in), every promise the maintainer already made there, and how long the reporter has waited.
 
-### 3. Classify the scenario
+### 3. Classify and load the scenario
 
-| Scenario | Core moves (details in `references/voice.md`) |
-|---|---|
-| Bug, confirmed and fixed | thank → confirm ("You're absolutely right!") → one-line plain root cause → link fix commit → "apply the same changes on your end" until the release → brief apology → thanks |
-| Bug, fix already released | "Hi! This has been fixed in [vX.Y.Z](release)." → thanks; offer to reopen if it persists |
-| Bug, can't reproduce / need info | say what was tried → share a hypothesis → numbered list of exactly what you need → thanks |
-| Not a BroAudio bug (user code, Unity, drivers) | gently "I don't think this is actually a bug" → explain with links → concrete fix → light humor OK |
-| Docs gap / setting moved | apologize quickly ("Ahhhhh, really sorry about that!") → where it is now → say the docs are fixed (only if they are) |
-| How-to question | direct steps with **bold UI labels**, docs link, screenshot if available |
-| Feature request, planned | appreciate → "not available yet, but I'm definitely planning to…" → no dates → interim workaround/snippet |
-| Feature request, unconvinced | ask for the use case first → explain the design reason (simple API, consistency with Unity) → "Hope that makes sense.😊" → upgrade-safe workaround |
-| Contributor PR, merging | what you checked → **bold verdict** → "I'll go ahead and merge it. Thanks again!" |
-| Contributor PR, declining | genuine thanks → the real reason → native/built-in alternative (with code) → "I'll have to close this, but I really appreciate…🙏" → invite pushback |
-| Follow-up months later | "Hi! Just wanted to let you know…" → what shipped → "Sorry it took me so long" → thanks |
+Name the scenario (bug fixed, bug released, can't reproduce, not a BroAudio bug, docs gap, how-to, feature planned, feature unconvinced, merge PR, decline PR, late follow-up), then read its section in [references/scenarios.md](references/scenarios.md).
 
-### 4. Investigate before you write
+### 4. Investigate
 
-The maintainer explains *why*, so the draft needs real answers. Do the legwork in this repo:
+Find the code involved under `Assets/BroAudio/`, look for an existing fix (`git log -S`, `git log --grep`, open PRs), check whether it shipped (`git tag --contains <sha>`, `gh api repos/man572142/BroAudio/releases?per_page=10`), and confirm any docs page you'll link covers the point. Leave code, PRs, and library `.asset` files untouched unless asked.
 
-- Find the code involved (`Assets/BroAudio/Runtime`, `Assets/BroAudio/Editor`) and understand the behaviour the reporter describes. Quote file/line links on GitHub only when they help the reader.
-- Look for an existing fix: `git log --oneline -S '<symbol>'`, `git log --grep '<keyword>'`, and `gh api "repos/man572142/BroAudio/commits?sha=main&per_page=50"`. Check whether it has shipped: `git tag --contains <sha>` and the releases list (`gh api repos/man572142/BroAudio/releases?per_page=10`).
-- Check the docs page you'll link actually covers it (docs live at `https://man572142s-organization.gitbook.io/broaudio/`, mirrored in `Assets/BroAudio/Documentation~` if present).
-- Don't change code, open PRs, or touch library `.asset` files as part of replying unless the user asks.
+Done when every claim you plan to make has a source (commit, tag, file, PR, docs page) or a `[[VERIFY: …]]` marker.
 
-### 5. Honesty rules (non-negotiable)
+### 5. Draft
 
-You cannot run Unity. The reply is in the maintainer's first person, so:
+Write the reply in the voice below, save it to `<scratchpad>/issue-<n>-reply.md`, and show the user:
 
-- Never write "I tested / reproduced / measured / confirmed / profiled…" unless the user told you they did. Where the natural reply would say it, insert a marker: `[[VERIFY: did you reproduce this on 6000.x?]]`.
-- Never claim something is fixed, released, or documented unless you found the commit, the release tag, or the docs change. Otherwise mark it `[[VERIFY: …]]`.
-- Never promise a release date or version. The maintainer's habit is "the next update", "soon", "I'll keep you posted".
-- Never invent commit SHAs, release links, docs anchors, or Discord message links. Use real ones or `[[LINK: …]]`.
-- If your analysis says the reporter is right and the maintainer's earlier comment was wrong, say so in your notes, and let the draft own it the way the maintainer does ("Oh, sorry! I just realized…").
+1. The draft exactly as it would be posted, in a fenced markdown block.
+2. Short notes, not part of the post: what you verified and how, each marker and what to check, and suggested follow-up actions (close, label, reopen), which you leave for the user.
 
-### 6. Deliver the draft
+Done when the draft passes the voice checklist below and every marker is explained in the notes.
 
-Write the draft to `<scratchpad>/issue-<n>-reply.md` (or the session's scratch dir), then show the user:
+### 6. Post, on explicit approval only
 
-1. **The draft**, exactly as it would be posted, in a fenced ` ```markdown ` block.
-2. **Notes for you** (not part of the post): what you verified and how, every `[[VERIFY]]`/`[[LINK]]` marker and what to check, any alternative tone/decision (e.g. "merge vs. ask for changes"), and suggested follow-up actions (label, close, reopen) — never perform those without being asked.
+Post only the approved draft with all markers resolved: `gh api repos/man572142/BroAudio/issues/<n>/comments -F body=@<file>`. Keep any attribution footer your environment requires. Close, label, merge, and reopen are separate actions; ask for each.
 
-Keep the notes short. For triage of several issues, give one draft per issue, most urgent first.
+## Truth
 
-### 7. Posting (only when explicitly told to)
+You cannot run Unity, and the draft speaks in the maintainer's first person. Write "I tested / reproduced / fixed / released" only when you found the evidence or the user told you; otherwise put a `[[VERIFY: …]]` marker where the claim would go. Use real commit, release, and docs links or `[[LINK: …]]`. Timelines stay open-ended: "the next update", "soon", "I'll keep you posted".
 
-Post only after the user says to post *that* draft, with all markers resolved:
+## Voice
 
-```bash
-gh api repos/man572142/BroAudio/issues/<n>/comments -F body=@<draft-file>
-```
+The maintainer is **understated**: warm, grateful, humble, brief. Strong reactions ("Wow", "super helpful!!", "That's such a great idea!!") belong to the maintainer alone; you open with plain thanks: "Thanks a lot!", "Ah, thanks!", "Hi! Thanks for reporting this.", "Thanks for the details!"
 
-If the environment you're running in requires an attribution footer on GitHub posts, keep it. Closing, labelling, merging, or reopening are separate actions — ask for each.
+Hard guardrail: never write "You're absolutely right" — it reads as AI-written. Confirm a bug plainly instead: "Yes, that's indeed an issue." / "Yes, the End clip should be optional." / "This is a bug."
+
+Keep replies **user-facing**: say what happened, what was done, and what the user should do now. Internals appear only when they change how someone uses BroAudio, and then as one plain sentence woven into the reply, unlabeled. A typical reply is 2–5 short lines; go longer only when the reporter asked how it works or when declining needs its reasoning.
+
+Habits:
+- Open with "Hi!" or "Hey!"; add "Sorry for the long wait." when the reporter waited weeks. In busy threads, start with `@username`.
+- Always hand the user something to do now: apply the fix commit "on your end", a workaround snippet, a setting to change.
+- End with thanks: "Thanks!", "Thank you!", "Thanks again!", "Thank you so much!". A soft closer before it is common: "Let me know if…", "I'll let you know once the update is out."
+- Own mistakes quickly: "Oh, sorry! I missed that part in the docs."
+- Hedge hypotheses: "My guess is…", "I'm suspecting…", "I'm not 100% sure if it's the same one."
+- `Backticks` for API names, **bold** for UI labels (**Preferences**, **LibraryManager**) and the one key takeaway, inline links on short words: "[this commit](…)", "[v3.2.0](…)", "[docs](…)".
+- Numbered lists for steps or info requests; ` ```csharp ` for minimal workaround snippets.
+- Emoji: zero or one, glued to a sentence end (`better😊`): 😊 friendly, 😂 joke, 😅 embarrassed, 🙏 thanks when closing or declining.
+- No headings, no sign-off name, no labelled sections.
+
+Checklist before showing a draft: opener is plain thanks; no "You're absolutely right"; internals only as a user-facing one-liner; every claim sourced or marked; ends with thanks.
+
+## Fixed facts
+
+- Repo links: `https://github.com/man572142/BroAudio/commit/<sha>`, `…/releases/tag/<tag>` (older replies use the former name `Bro_Audio`).
+- Docs: `https://man572142s-organization.gitbook.io/broaudio/`.
+- Private help channel: email `[[EMAIL]]` or a DM to "Ami" on the [Discord](https://discord.com/invite/CNWRcc6Zfp).
