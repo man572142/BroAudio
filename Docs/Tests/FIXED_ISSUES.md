@@ -11,6 +11,7 @@ never reuses it; numbers up to 73 are retired.
 |---|---|---|---|
 | 45 | Playback / Handover | A looping sound with an added filter and a decorator multiplied its effect list, and Unity's refusal logs, at every loop seam | pending |
 | 49 | Teardown | Stop/Pause/SetVolume/SetPitch on a player handle threw once the SoundManager was destroyed | pending |
+| 51 | Volume / Master | Setting the master volume at once during a master fade did not stop the fade, which then overrode the new volume | pending |
 | 53 | Easing | A fade's last frame could stop short of its target, or write NaN to the mixer | pending |
 | 60 | Playback / Validation | Playing on a null or destroyed follow target threw a raw NullReferenceException | pending |
 | 69 | Editor / Core data | A corrupted legacy core-data file threw out of user-data generation | pending |
@@ -40,6 +41,15 @@ do nothing.
 
 **How it's fixed:** The handle checks that the manager still exists first, so these calls are silent no-ops
 during teardown, like the matching `BroAudio.*` calls.
+
+## 51. A master fade overrode a volume set after it
+
+**What was wrong:** Calling `BroAudio.SetVolume(volume)` without a fade while an earlier master fade was still
+running set the new volume for one frame, then the old fade carried on to its own target. The same happened
+when the new volume equalled the current one, for example while the game was paused: the fade resumed as soon as
+the game did.
+
+**How it's fixed:** Setting the master volume always stops the running master fade first, so the last call wins.
 
 ## 53. Fades could end short of their target, or on NaN
 

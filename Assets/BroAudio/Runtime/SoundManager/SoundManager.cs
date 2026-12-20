@@ -197,6 +197,8 @@ namespace Ami.BroAudio.Runtime
 
         private void SetMasterVolume(float targetVol, float fadeTime)
         {
+            // Even if the volume is already at the target: a running fade would move it away again.
+            this.SafeStopCoroutine(_masterVolumeCoroutine);
 #if UNITY_WEBGL
             if (!Mathf.Approximately(WebGLMasterVolume, targetVol))
             {
