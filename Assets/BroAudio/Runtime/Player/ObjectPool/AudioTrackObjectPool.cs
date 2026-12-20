@@ -8,6 +8,9 @@ namespace Ami.BroAudio.Runtime
 {
     public class AudioTrackObjectPool : ObjectPool<AudioMixerGroup>
     {
+        /// <summary>How many effect-routed plays can start at once, on top of reused tracks, before one has to open its send.</summary>
+        private const int SpareEffectRoutedTracks = 4;
+
         private AudioMixerGroup[] _audioMixerGroups = null;
         private int _usedTrackCount = 0;
         private readonly bool _isDominator = false;
@@ -53,6 +56,38 @@ namespace Ami.BroAudio.Runtime
                 _effectRoutedTracks.Add(track);
             }
             Recycle(track);
+        }
+
+        /// <summary>
+        /// Opens the sends of a few idle tracks ahead of the effect-routed plays that will need them. The spares never
+        /// outnumber the idle tracks left dry, so a nearly exhausted pool still has dry tracks for dry players.
+        /// </summary>
+        public void TopUpEffectRoutedSpares(AudioMixer mixer)
+        {
+            while (_effectRoutedTracks.Count < SpareEffectRoutedTracks && IdleDryTrackCount > _effectRoutedTracks.Count + 1)
+            {
+                AudioMixerGroup track = TakeIdleDryTrack();
+                mixer.ChangeChannel(track.name, track.name + EffectParaNameSuffix, AudioConstant.FullDecibelVolume);
+                _effectRoutedTracks.Add(track);
+                // Borrowers search from the end, so a send that has just started opening is taken last.
+                Pool.Insert(0, track);
+            }
+        }
+
+        /// <summary>Counts never-used tracks too: they rest dry.</summary>
+        private int IdleDryTrackCount => _audioMixerGroups.Length - _usedTrackCount + Pool.Count - _effectRoutedTracks.Count;
+
+        private AudioMixerGroup TakeIdleDryTrack()
+        {
+            if (_usedTrackCount < _audioMixerGroups.Length)
+            {
+                return CreateObject();
+            }
+
+            int index = Pool.FindIndex(x => !_effectRoutedTracks.Contains(x));
+            AudioMixerGroup track = Pool[index];
+            Pool.RemoveAt(index);
+            return track;
         }
 
         /// <summary>

@@ -330,6 +330,7 @@ namespace Ami.BroAudio.Runtime
         {
             var parameter = new AudioTypePlaybackPreference.SetEffectParameter() { EffectType = effectType, Mode = mode};
             SetPlaybackPrefByType(targetType, parameter, AudioTypePlaybackPreference.OnSetEffect);
+            TopUpSparesIfAnyEffectIsOn();
 
             foreach (var player in GetCurrentAudioPlayers())
             {
@@ -396,12 +397,20 @@ namespace Ami.BroAudio.Runtime
         AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType, bool preferEffectRouted, out bool isEffectRouted)
         {
             isEffectRouted = false;
-            return trackType switch
+            switch (trackType)
             {
-                AudioTrackType.Generic => _audioTrackPool.Extract(preferEffectRouted, out isEffectRouted),
-                AudioTrackType.Dominator => _dominatorTrackPool.Extract(),
-                _ => null,
-            };
+                case AudioTrackType.Generic:
+                    AudioMixerGroup track = _audioTrackPool.Extract(preferEffectRouted, out isEffectRouted);
+                    if (preferEffectRouted)
+                    {
+                        TopUpSparesIfAnyEffectIsOn();
+                    }
+                    return track;
+                case AudioTrackType.Dominator:
+                    return _dominatorTrackPool.Extract();
+                default:
+                    return null;
+            }
         }
 
         void IAudioMixerPool.ReturnTrack(AudioTrackType trackType, AudioMixerGroup track, bool isEffectRouted)
@@ -417,6 +426,28 @@ namespace Ami.BroAudio.Runtime
             }
         }
 
+        private void TopUpSparesIfAnyEffectIsOn()
+        {
+            // Until the mixer is ready it ignores SetFloat, and RestIdleTracksOnceMixerAccepts tops up the spares instead.
+            bool isMixerReady = _waitForAudioMixerParametersAvailable == null;
+            if (isMixerReady && IsAnyAudioTypeUsingEffect())
+            {
+                _audioTrackPool.TopUpEffectRoutedSpares(_broAudioMixer);
+            }
+        }
+
+        private bool IsAnyAudioTypeUsingEffect()
+        {
+            foreach (var pref in _audioTypePref.Values)
+            {
+                if (pref.EffectType != EffectType.None)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>
         /// Puts every idle track at rest (dry at 0 dB, send muted) whatever level the mixer asset authors, so a borrower
         /// never moves its track at onset (<c>AudioPlayer._sourceAnchor</c>).
@@ -426,6 +457,7 @@ namespace Ami.BroAudio.Runtime
             yield return waitForMixer;
             _audioTrackPool.RestIdleTracks(_broAudioMixer);
             _dominatorTrackPool.RestIdleTracks(_broAudioMixer);
+            TopUpSparesIfAnyEffectIsOn();
         }
 
         // For those which may be played in the future.

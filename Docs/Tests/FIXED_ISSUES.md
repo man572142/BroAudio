@@ -90,6 +90,13 @@ Effect sends fade the same way on every Unity version, so sounds played with a t
 sound starts, and only later volume changes move the track. Idle tracks wait at full level, already routed
 the way their last sound used them, so a new sound rarely needs to change its track as it starts.
 
+Two cases needed more. A sound played in the very first frame uses its track as the mixer asset saved it, which
+was muted: the shipped mixer now saves its tracks at full level, and updating a project raises the ones still
+muted in its own copy. The first sounds played after turning on a track effect found no track routed through it:
+BroAudio now keeps a few idle tracks routed through the effect while any audio type uses one, and fewer when
+idle tracks run short, so other sounds still find a free one. A sound played within a few milliseconds of
+turning the effect on, or a burst larger than those spare tracks, can still lose some of its attack.
+
 ## 75. The editor code did not compile on Unity 2020.3
 
 **What was wrong:** The issue reporter used two things Unity 2020.3 doesn't have: the `NamedBuildTarget`
