@@ -15,7 +15,7 @@ Volume composes at two levels: a linear product inside each player, and master v
 ### Master volume attenuates every voice
 
 - **Observable**: `SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out db)` against `vol.ToDecibel()`. Assert `GetFloat`'s return: `SafeSetFloat`/`SafeGetFloat` no-op silently on a missing exposed parameter.
-- **Edge cases**: `0` clamps to `AudioConstant.MinVolume` before the log; values above 1 boost (`ToDecibel`'s `allowBoost` defaults to true); a fade lerps in dB space, unlike player fades.
+- **Edge cases**: `0` clamps to `AudioConstant.MinVolume` before the log; values above 1 boost (`ToDecibel`'s `allowBoost` defaults to true); a fade lerps in dB space, unlike player fades. Every call stops the running master fade first, including one whose target equals the current volume.
 
 ### Per-type volume reaches live and future players
 

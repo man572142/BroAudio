@@ -120,18 +120,6 @@ namespace Ami.BroAudio.Tests
         private const float DrainTimeoutSeconds = 5f;
 
         /// <summary>
-        /// Identical Master readings that end the drain once movement was seen. Longer than
-        /// <see cref="QuietMasterFrames"/>: near its end a fade's ease can repeat a float on adjacent frames.
-        /// </summary>
-        private const int SteadyMasterFrames = 5;
-
-        /// <summary>
-        /// Identical Master readings that end the drain when no movement was seen - the cost every test
-        /// pays. A running fade moves far more than epsilon per frame, so one comparison detects it.
-        /// </summary>
-        private const int QuietMasterFrames = 2;
-
-        /// <summary>
         /// The suffix EffectAutomationHelper.Tweak appends for the second pole of a FourPole filter, i.e.
         /// the Effect_LowPass2 / Effect_HighPass2 exposed parameters.
         /// </summary>
@@ -169,9 +157,6 @@ namespace Ami.BroAudio.Tests
             }
             _createdObjects.Clear();
             yield return null;
-
-            // After the destruction, so a master fade that an OnDisable started is drained too.
-            yield return DrainMasterVolumeFade(leaks);
 
 #if !UNITY_WEBGL
             // Deliberately before the RuntimeSetting restore below: whether resetting a low/high pass also
@@ -387,60 +372,6 @@ namespace Ami.BroAudio.Tests
                 descriptions.Add($"{player.name} (ID:{player.ID}, IsActive:{player.IsActive}, IsPlaying:{player.IsPlaying})");
             }
             return string.Join(", ", descriptions);
-        }
-
-        /// <summary>
-        /// Waits until nothing writes the Master mixer parameter: the SetVolume(FullVolume, 0f) below cannot
-        /// cancel a fade a test left in flight (TEST_FINDINGS #51).
-        /// <para>
-        /// Waits for the reading to stop moving, not for a value: a live fade rewrites Master every frame, so
-        /// a steady reading is the coroutine's observable end however it ended. Inert on WebGL, where
-        /// SetMasterVolume fades the players instead of this parameter.
-        /// </para>
-        /// </summary>
-        private static IEnumerator DrainMasterVolumeFade(List<string> leaks)
-        {
-            if (!SoundManager.HasInstance)
-            {
-                yield break;
-            }
-
-            AudioMixer mixer = SoundManager.Instance.AudioMixer;
-            if (!mixer || !mixer.SafeGetFloat(BroName.MasterTrackName, out float lastDb))
-            {
-                // Nothing observable; tests that care assert on Master themselves.
-                yield break;
-            }
-
-            float deadline = Time.realtimeSinceStartup + DrainTimeoutSeconds;
-            int requiredSteadyFrames = QuietMasterFrames;
-            int steadyFrames = 0;
-            while (steadyFrames < requiredSteadyFrames)
-            {
-                if (Time.realtimeSinceStartup > deadline)
-                {
-                    leaks.Add($"the master volume was still being rewritten every frame after {DrainTimeoutSeconds}s " +
-                              $"(last read {lastDb:F2}dB), i.e. a SetMasterVolume fade is still running");
-                    yield break;
-                }
-
-                yield return null;
-                if (!mixer.SafeGetFloat(BroName.MasterTrackName, out float db))
-                {
-                    continue;
-                }
-
-                if (Mathf.Approximately(db, lastDb))
-                {
-                    steadyFrames++;
-                }
-                else
-                {
-                    requiredSteadyFrames = SteadyMasterFrames;
-                    steadyFrames = 0;
-                }
-                lastDb = db;
-            }
         }
 
 #if !UNITY_WEBGL

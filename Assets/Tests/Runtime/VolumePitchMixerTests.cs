@@ -214,5 +214,45 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(AudioConstant.FullDecibelVolume, endDb, DecibelTolerance,
                 "The InCirc master fade must end on its target, not on InCirc's NaN past t = 1.");
         }
+
+        [UnityTest]
+        public IEnumerator SetVolume_WithZeroFadeDuringAMasterFade_CancelsTheFade()
+        {
+            const float NewVolume = 0.5f;
+            const float FadeSeconds = 1.5f;
+            BroAudio.SetVolume(0.1f, FadeSeconds);
+            yield return new WaitForSeconds(FadeSeconds / 3f);
+            Assert.Less(ReadMasterDb(), AudioConstant.FullDecibelVolume - 1f, "Precondition: the master fade should be under way.");
+
+            BroAudio.SetVolume(NewVolume, 0f);
+            yield return new WaitForSeconds(FadeSeconds);
+
+            Assert.AreEqual(NewVolume.ToDecibel(), ReadMasterDb(), DecibelTolerance,
+                "The volume set last should hold; the earlier fade carried on and overwrote it.");
+        }
+
+        // While paused the fade keeps rewriting its start value, so the new volume equals the current one.
+        [UnityTest]
+        public IEnumerator SetVolume_ToTheCurrentValueDuringAPausedMasterFade_CancelsTheFade()
+        {
+            const float FadeSeconds = 1f;
+            Time.timeScale = 0f;
+            BroAudio.SetVolume(0.1f, FadeSeconds);
+            yield return WaitFrames(2);
+            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadMasterDb(), DecibelTolerance, "Precondition: the paused fade should not have moved.");
+
+            BroAudio.SetVolume(AudioConstant.FullVolume, 0f);
+            Time.timeScale = 1f;
+            yield return new WaitForSeconds(FadeSeconds + 0.5f);
+
+            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadMasterDb(), DecibelTolerance,
+                "The volume set last should hold; the paused fade resumed and overwrote it.");
+        }
+
+        private static float ReadMasterDb()
+        {
+            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float db), "Master should be an exposed mixer parameter.");
+            return db;
+        }
     }
 }

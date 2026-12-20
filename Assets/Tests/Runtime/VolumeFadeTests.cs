@@ -98,7 +98,7 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(FadedTargetDecibel, endDecibel, DecibelTolerance,
                 "The faded-to value must reach the track's exposed mixer parameter in decibels - GetVolume() alone is only the input to that write.");
 
-            // Unlike the master fade (TEST_FINDINGS #51), a zero-fade SetVolume on a Fader cancels its ramp.
+            // A zero-fade SetVolume on a Fader cancels its ramp.
             BroAudio.SetVolume(BroAudioType.SFX, AudioConstant.FullVolume, 0f);
             yield return WaitFrames(1);
             Assert.AreEqual(AudioConstant.FullVolume, player.GetVolume(), LinearTolerance, "The per-type volume should be restored before leaving this test.");
