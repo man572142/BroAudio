@@ -3,7 +3,6 @@ using System.Collections;
 using Ami.BroAudio.Data;
 using Ami.Extension;
 using UnityEngine;
-using UnityEngine.Audio;
 using static Ami.BroAudio.Utility;
 
 namespace Ami.BroAudio.Runtime
@@ -100,6 +99,11 @@ namespace Ami.BroAudio.Runtime
                 yield break;
             }
 
+            if (Mixer.WaitForAudioMixerInitialization != null)
+            {
+                yield return Mixer.WaitForAudioMixerInitialization;
+            }
+
             // Skip full setup on resume: the source is frozen mid-clip and already configured; re-running would leak the held track and rewind the playhead.
             bool isResuming = _stopMode == StopMode.Pause && HasStartedPlaying;
             bool isMusicPlayer = _decorators.TryGetDecorator<MusicPlayer>(out var musicPlayer);
@@ -116,12 +120,12 @@ namespace Ami.BroAudio.Runtime
                 SetSpatial(_pref);
                 SetupAudioTrack(audioTypePref);
             }
-            
-            bool clipVolumeReady = !isMusicPlayer || !musicPlayer.NeedTransition;
-            if (clipVolumeReady)
+
+            if (isMusicPlayer)
             {
-                SetupClipVolume();
+                musicPlayer.SetTransitionFadeIn(ref _pref);
             }
+            SetupClipVolume();
 
             ResolveScheduledTiming(isResuming, out double endDspTime);
             _playbackEndDspTime = endDspTime;
@@ -129,7 +133,7 @@ namespace Ami.BroAudio.Runtime
             if (!isResuming)
             {
                 SchedulePlayback();
-                if (_secondsUntilScheduledStart > 0)
+                if (_pref.ScheduledStartTime > AudioSettings.dspTime)
                 {
                     yield return WaitForScheduledStartTime();
                 }
@@ -139,11 +143,7 @@ namespace Ami.BroAudio.Runtime
             {
                 AudioSource.reverbZoneMix = 0f;
                 AudioSource.priority = AudioConstant.HighestPriority;
-                musicPlayer.DoTransition(ref _pref);
-                if (!clipVolumeReady)
-                {
-                    SetupClipVolume();
-                }
+                musicPlayer.DoTransition();
                 while (musicPlayer.IsWaitingForTransition)
                 {
                     yield return null;
@@ -151,14 +151,21 @@ namespace Ami.BroAudio.Runtime
             }
 
             // On resume, start is past — UnPause (via StartPlaying) restores playback without rewinding; re-arm the rebased end time after.
-            if (isResuming || _pref.ScheduledStartTime <= 0)
+            bool isStartedHere = isResuming || _pref.ScheduledStartTime <= 0;
+            bool isWaitingForTrack = isStartedHere && AudioSettings.dspTime < _trackSettledDspTime;
+            if (isStartedHere)
             {
+                // Not before the track has settled (see _sourceAnchor). UnPause can't be scheduled, so wait for it.
+                while (AudioSettings.dspTime < _trackSettledDspTime)
+                {
+                    yield return null;
+                }
                 StartPlaying();
             }
 
-            if (isResuming)
+            if (isResuming || isWaitingForTrack)
             {
-                // Replace the provisional rebased end (see RebaseScheduleAfterPause) now that the source is un-paused.
+                // Replace the end derived before the start was put off (see RebaseScheduleAfterPause for resuming).
                 RecalculateScheduledEndTime();
                 ScheduleEndTime();
             }
@@ -166,9 +173,6 @@ namespace Ami.BroAudio.Runtime
             if (!HasStartedPlaying)
             {
                 PlaybackStartingTime = TimeExtension.UnscaledCurrentFrameBeganTime;
-#if !UNITY_WEBGL
-                _onsetFrame = Time.frameCount;
-#endif
                 _onStart?.Invoke(this);
                 _onStart = null;
                 _onUpdate?.Invoke(this);
@@ -260,18 +264,13 @@ namespace Ami.BroAudio.Runtime
             }
 
 #if !UNITY_WEBGL
-            EffectType effect = IsDominator ? EffectType.None : audioTypePref.EffectType;
-            AudioMixerGroup track = Mixer.GetTrack(TrackType, effect != EffectType.None, out bool isTrackEffectRouted);
-            AudioTrack = track;
-            if (track)
-            {
-                CurrentActiveTrackEffects |= effect;
-                MatchTrackRouting(track.audioMixer, isTrackEffectRouted);
-            }
-            // Set our own level before anything can start the source: SetupClipVolume
-            // is the next write, and it's deferred past a music transition (and past PlayScheduled).
-            UpdateVolume(true);
+            AudioTrack = Mixer.GetTrack(TrackType, out _trackSettledDspTime);
 #endif
+
+            if (!IsDominator)
+            {
+                SetTrackEffect(audioTypePref.EffectType, SetEffectMode.Add);
+            }
         }
         
         private void SetupClipVolume()
@@ -569,6 +568,7 @@ namespace Ami.BroAudio.Runtime
             AudioSource.clip = null;
             _clip = null;
             ResetSpatial();
+            ResetEffect();
             
             _onEnd?.Invoke(ID);
             _onEnd = null;

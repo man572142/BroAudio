@@ -12,17 +12,13 @@ namespace Ami.BroAudio.Tests
 #if !UNITY_WEBGL
     /// <summary>
     /// A recycled mixer track must return to the pool at rest (ResetTrackBeforeReturn): dry at 0 dB with its send
-    /// muted, or, when its player was effect-routed, dry muted with the send at 0 dB. A player's starting level lives
-    /// on its AudioSource, so a borrower that finds its track routed its way changes no mixer level at its onset.
-    /// <para>
-    /// The tests rely on the pool being LIFO and on the base fixture draining every player, so the only track
-    /// returned is the test's own. No tracks on WebGL.
-    /// </para>
+    /// muted, however its player left it. A voice that starts at once carries its level on its AudioSource, so it
+    /// relies on finding its track at rest. No tracks on WebGL.
     /// </summary>
     public class MixerTrackRecycleTests : BroAudioTestFixture
     {
         [UnityTest]
-        public IEnumerator Recycle_ReturnsTheTrackAtFullVolume_AndTheNextPlayTakesThatSameTrack()
+        public IEnumerator Recycle_OfABoostedPlayer_ReturnsTheTrackAtRest()
         {
             AudioMixer mixer = SoundManager.Instance.AudioMixer;
             SoundID firstId = NewSound("TrackRecycleSfx1", BroAudioType.SFX, NewClip(3f));
@@ -30,8 +26,7 @@ namespace Ami.BroAudio.Tests
             yield return WaitForPlaybackStart(first, "the first playback to start");
 
             AudioPlayer firstInstance = InstanceOf(first);
-            AudioMixerGroup track = HeldGenericTrack(firstInstance);
-            string trackName = track.name;
+            string trackName = HeldGenericTrack(firstInstance).name;
 
             // A boost puts the track off 0 dB, so reading 0 dB afterwards is the recycle's doing.
             first.SetVolume(AudioConstant.MaxVolume, 0f);
@@ -44,23 +39,12 @@ namespace Ami.BroAudio.Tests
 
             Assert.IsFalse(firstInstance.GetComponent<AudioSource>().outputAudioMixerGroup,
                 "A recycled player must let go of its track.");
-            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
-                $"{trackName} should go back to the pool at 0 dB, so its next borrower does not start at the previous sound's boost.");
-
-            SoundID secondId = NewSound("TrackRecycleSfx2", BroAudioType.SFX, NewClip(3f));
-            IAudioPlayer second = BroAudio.Play(secondId);
-            yield return WaitForPlaybackStart(second, "the second playback to start");
-
-            AudioMixerGroup secondTrack = HeldGenericTrack(InstanceOf(second));
-            Assert.AreEqual(track, secondTrack,
-                $"The track pool is LIFO and this test returned the only track, so the next Play() should take " +
-                $"{trackName} again; it took {secondTrack.name}.");
-            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
-                $"A full-volume borrower should find {trackName} already at 0 dB.");
+            AssertRouting(mixer, trackName, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume,
+                $"{trackName} returned by a boosted player");
         }
 
         [UnityTest]
-        public IEnumerator Recycle_WhileRoutedThroughTheEffectSend_ReturnsTheTrackEffectRouted_AndTheNextEffectRoutedPlayTakesIt()
+        public IEnumerator Recycle_WhileRoutedThroughTheEffectSend_ReturnsTheTrackDry()
         {
             AudioMixer mixer = SoundManager.Instance.AudioMixer;
 
@@ -68,87 +52,46 @@ namespace Ami.BroAudio.Tests
             BroAudio.SetEffect(Effect.LowPass(800f), BroAudioType.SFX);
             yield return WaitFrames(1);
 
-            SoundID firstId = NewSound("SendRecycleSfx1", BroAudioType.SFX, NewClip(3f));
-            IAudioPlayer first = BroAudio.Play(firstId);
-            yield return WaitForPlaybackStart(first, "the first playback to start");
+            SoundID id = NewSound("SendRecycleSfx", BroAudioType.SFX, NewClip(3f));
+            IAudioPlayer player = BroAudio.Play(id);
+            yield return WaitForPlaybackStart(player, "the playback to start");
 
-            AudioPlayer firstInstance = InstanceOf(first);
-            Assert.IsTrue(firstInstance.IsUsingTrackEffect, "Precondition: a player started after SetEffect(LowPass) should use the effect send.");
-            AudioMixerGroup track = HeldGenericTrack(firstInstance);
-            string trackName = track.name;
-            string sendName = trackName + BroName.EffectParaNameSuffix;
+            AudioPlayer instance = InstanceOf(player);
+            Assert.IsTrue(instance.IsUsingTrackEffect, "Precondition: a player started after SetEffect(LowPass) should use the effect send.");
+            string trackName = HeldGenericTrack(instance).name;
             AssertRouting(mixer, trackName, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume,
                 "Precondition: a full-volume player routed through the send");
 
-            BroAudio.Stop(firstId, 0f);
-            yield return WaitForRecycle(first, "the first player to be recycled");
+            BroAudio.Stop(id, 0f);
+            yield return WaitForRecycle(player, "the player to be recycled");
 
-            AssertRouting(mixer, trackName, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume,
-                $"{trackName} returned by an effect-routed player, resting effect-routed so the next such borrower changes no level at its onset,");
-
-            SoundID secondId = NewSound("SendRecycleSfx2", BroAudioType.SFX, NewClip(3f));
-            IAudioPlayer second = BroAudio.Play(secondId);
-            yield return WaitForPlaybackStart(second, "the second playback to start");
-
-            AudioPlayer secondInstance = InstanceOf(second);
-            AudioMixerGroup secondTrack = HeldGenericTrack(secondInstance);
-            Assert.AreEqual(track, secondTrack,
-                $"The next effect-routed Play() should take {trackName}, the one track resting effect-routed; it took {secondTrack.name}.");
-            Assert.IsTrue(secondInstance.IsUsingTrackEffect, "The next SFX player should also use the effect send.");
-            AssertRouting(mixer, trackName, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume, "The next borrower");
-        }
-
-        [UnityTest]
-        public IEnumerator Play_OfADryPlayer_PassesOverATrackRestingEffectRouted()
-        {
-            AudioMixer mixer = SoundManager.Instance.AudioMixer;
-            BroAudio.SetEffect(Effect.LowPass(800f), BroAudioType.SFX);
-            yield return WaitFrames(1);
-
-            SoundID wetId = NewSound("RoutingPreferenceSfx", BroAudioType.SFX, NewClip(3f));
-            IAudioPlayer wet = BroAudio.Play(wetId);
-            yield return WaitForPlaybackStart(wet, "the effect-routed playback to start");
-            AudioMixerGroup wetTrack = HeldGenericTrack(InstanceOf(wet));
-            BroAudio.Stop(wetId, 0f);
-            yield return WaitForRecycle(wet, "the effect-routed player to be recycled");
-
-            IAudioPlayer dry = BroAudio.Play(NewSound("RoutingPreferenceUI", BroAudioType.UI, NewClip(3f)));
-            yield return WaitForPlaybackStart(dry, "the dry playback to start");
-            AudioPlayer dryInstance = InstanceOf(dry);
-            Assert.IsFalse(dryInstance.IsUsingTrackEffect, "Precondition: a UI player should not use the SFX effect send.");
-            AudioMixerGroup dryTrack = HeldGenericTrack(dryInstance);
-            Assert.AreNotEqual(wetTrack, dryTrack,
-                $"A dry player should take a track resting dry, not {wetTrack.name}, the last returned but resting effect-routed.");
-            AssertRouting(mixer, dryTrack.name, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume, "A dry borrower");
-            AssertRouting(mixer, wetTrack.name, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume,
-                $"{wetTrack.name}, still idle,");
+            AssertRouting(mixer, trackName, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume,
+                $"{trackName} returned by an effect-routed player");
         }
 
         /// <summary>
-        /// Drives a small pool of its own: exhausting the manager's takes enough voices for Unity to virtualize them,
-        /// which moves tracks on its own.
+        /// A returned track's reset ramps like any mixer write. While it does, the pool lends a never-used track, which
+        /// rests as the mixer asset authors it; once none is left, it lends the oldest returned and says when it settles.
+        /// Drives a pool of its own, which never writes to the mixer.
         /// </summary>
         [Test]
-        public void TopUpEffectRoutedSpares_WithFewIdleTracks_LeavesHalfOfThemDry()
+        public void Extract_WhileTheReturnedTrackIsSettling_LendsANeverUsedTrackFirst()
         {
-            AudioMixer mixer = SoundManager.Instance.AudioMixer;
-            AudioMixerGroup[] fewTracks = new AudioMixerGroup[4];
-            System.Array.Copy(mixer.FindMatchingGroups(BroName.GenericTrackName), fewTracks, fewTracks.Length);
-            AudioTrackObjectPool pool = new AudioTrackObjectPool(fewTracks);
-            pool.TopUpEffectRoutedSpares(mixer);
+            const double LongerThanTheTest = 60d;
+            AudioMixerGroup[] twoTracks = new AudioMixerGroup[2];
+            System.Array.Copy(SoundManager.Instance.AudioMixer.FindMatchingGroups(BroName.GenericTrackName), twoTracks, twoTracks.Length);
+            AudioTrackObjectPool pool = new AudioTrackObjectPool(twoTracks, LongerThanTheTest);
 
-            for (int i = 0; i < 2; i++)
-            {
-                AudioMixerGroup dryTrack = pool.Extract(false, out bool isEffectRouted);
-                Assert.IsFalse(isEffectRouted, $"Dry borrower {i} should find a track resting dry; it took {dryTrack.name}.");
-                AssertRouting(mixer, dryTrack.name, AudioConstant.FullDecibelVolume, AudioConstant.MinDecibelVolume, $"Dry borrower {i}");
-            }
-            for (int i = 0; i < 2; i++)
-            {
-                AudioMixerGroup wetTrack = pool.Extract(true, out bool isEffectRouted);
-                Assert.IsTrue(isEffectRouted, $"Effect-routed borrower {i} should find a spare; it took {wetTrack.name}.");
-                AssertRouting(mixer, wetTrack.name, AudioConstant.MinDecibelVolume, AudioConstant.FullDecibelVolume, $"Effect-routed borrower {i}");
-            }
+            AudioMixerGroup returned = pool.Extract(out _);
+            pool.Recycle(returned);
+
+            AudioMixerGroup neverUsed = pool.Extract(out double neverUsedRestDspTime);
+            Assert.AreNotEqual(returned, neverUsed, "A track still settling should be passed over while a never-used one is left.");
+            Assert.LessOrEqual(neverUsedRestDspTime, AudioSettings.dspTime, "A never-used track should already be at rest.");
+
+            AudioMixerGroup settling = pool.Extract(out double settlingRestDspTime);
+            Assert.AreEqual(returned, settling, "With every track used, the pool should lend the one returned.");
+            Assert.Greater(settlingRestDspTime, AudioSettings.dspTime, "The pool should say the lent track is still settling.");
         }
 
         private static void AssertRouting(AudioMixer mixer, string trackName, float dryDb, float sendDb, string subject)

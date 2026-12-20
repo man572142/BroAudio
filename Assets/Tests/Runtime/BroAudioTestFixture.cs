@@ -193,7 +193,6 @@ namespace Ami.BroAudio.Tests
             _bgmSubscriptions.Clear();
 
             yield return VerifyGlobalStateRestored(leaks);
-            RestIdleTracks();
 
             ReportLeaks(leaks);
         }
@@ -373,22 +372,6 @@ namespace Ami.BroAudio.Tests
                 descriptions.Add($"{player.name} (ID:{player.ID}, IsActive:{player.IsActive}, IsPlaying:{player.IsPlaying})");
             }
             return string.Join(", ", descriptions);
-        }
-
-        /// <summary>
-        /// Idle tracks keep their last player's routing, so one test's effect decides which track the next test
-        /// borrows. Runs last: removing an effect can still open spare tracks while another is on.
-        /// </summary>
-        private static void RestIdleTracks()
-        {
-            if (!SoundManager.HasInstance)
-            {
-                return;
-            }
-
-            SoundManager manager = SoundManager.Instance;
-            AudioTrackObjectPool pool = TestAudioLibrary.GetPrivateField<AudioTrackObjectPool>(manager, TestAudioLibrary.Reflected.SoundManager.AudioTrackPool);
-            pool.RestIdleTracks(manager.AudioMixer);
         }
 
         protected static float ReadDb(AudioMixer mixer, string parameterName)

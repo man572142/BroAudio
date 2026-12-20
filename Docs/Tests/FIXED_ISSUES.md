@@ -88,7 +88,7 @@ so a sound whose energy sits in its first moments (a hit, a click, a footstep) l
 Effect sends fade the same way on every Unity version, so sounds played with a track effect lost theirs too.
 
 **How it's fixed:** A sound's starting level now goes on its AudioSource, which applies it exactly when the
-sound starts, and only later volume changes move the track. Idle tracks wait at full level, already routed
+sound starts. Later volume changes and fades move the track. Idle tracks wait at full level, already routed
 the way their last sound used them, so a new sound rarely needs to change its track as it starts.
 
 Two cases needed more. A sound played in the very first frame uses its track as the mixer asset saved it, which
