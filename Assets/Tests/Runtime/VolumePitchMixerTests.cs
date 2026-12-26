@@ -26,7 +26,7 @@ namespace Ami.BroAudio.Tests
             BroAudio.SetVolume(0.25f, 0f); // no id/type => master, per BroAudio.SetVolume(vol, fadeTime) forwarding to BroAudioType.All
             yield return WaitFrames(1);
 
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float db));
+            float db = ReadMasterDb();
             Assert.AreEqual(0.25f.ToDecibel(), db, DecibelTolerance, "Master volume should write vol.ToDecibel() straight to the mixer's Master parameter.");
 
             // characterizes: master is a separate mixer stage (Docs/Tests/inventory/volume-mixer.md "Conflicts observed").
@@ -64,10 +64,8 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(NonDefaultTypeVolume, futurePlayer.GetVolume(), LinearTolerance,
                 "A fresh player should read the stored per-type volume, not silently fall back to full volume.");
 
-            Assert.IsNotNull(futurePlayer.AudioSource.outputAudioMixerGroup, "The player must hold a pooled track for its volume parameter to be exposed.");
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(futurePlayer.AudioSource.outputAudioMixerGroup.name, out float db));
-            Assert.AreEqual(NonDefaultTypeVolume.ToDecibel(), db, DecibelTolerance,
-                "The stored per-type volume must reach the new player's track parameter in decibels, not just GetVolume()'s linear bookkeeping.");
+            Assert.AreEqual(NonDefaultTypeVolume, futurePlayer.AudioSource.volume, LinearTolerance,
+                "The stored per-type volume must reach the new player's AudioSource, not just GetVolume()'s linear bookkeeping.");
         }
 
         [UnityTest]
@@ -197,14 +195,14 @@ namespace Ami.BroAudio.Tests
 
             BroAudio.SetVolume(StartVolume, 0f);
             yield return WaitFrames(1);
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float startDb));
+            float startDb = ReadMasterDb();
             Assert.AreEqual(StartVolume.ToDecibel(), startDb, DecibelTolerance, "Precondition: the immediate set must land before the fade starts.");
 
             // Rising, so SetMasterVolume's coroutine picks FadeInEase.
             BroAudio.SetVolume(AudioConstant.FullVolume, FadeSeconds);
             yield return new WaitForSeconds(FadeSeconds / 2f);
 
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float halfwayDb));
+            float halfwayDb = ReadMasterDb();
             Assert.Less(halfwayDb, InCircHalfwayCeilingDb,
                 "Half-way through, a rising master fade should still be on InCirc's slow start (DefaultFadeInEase), " +
                 "not already at its target or on a faster curve.");
@@ -212,9 +210,48 @@ namespace Ami.BroAudio.Tests
             yield return new WaitForSeconds(FadeSeconds / 2f);
             yield return WaitFrames(2);
 
-            Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out float endDb));
+            float endDb = ReadMasterDb();
             Assert.AreEqual(AudioConstant.FullDecibelVolume, endDb, DecibelTolerance,
                 "The InCirc master fade must end on its target, not on InCirc's NaN past t = 1.");
+        }
+
+        [UnityTest]
+        public IEnumerator SetVolume_WithZeroFadeDuringAMasterFade_CancelsTheFade()
+        {
+            const float NewVolume = 0.5f;
+            const float FadeSeconds = 1.5f;
+            BroAudio.SetVolume(0.1f, FadeSeconds);
+            yield return new WaitForSeconds(FadeSeconds / 3f);
+            Assert.Less(ReadMasterDb(), AudioConstant.FullDecibelVolume - 1f, "Precondition: the master fade should be under way.");
+
+            BroAudio.SetVolume(NewVolume, 0f);
+            yield return new WaitForSeconds(FadeSeconds);
+
+            Assert.AreEqual(NewVolume.ToDecibel(), ReadMasterDb(), DecibelTolerance,
+                "The volume set last should hold; the earlier fade carried on and overwrote it.");
+        }
+
+        // While paused the fade keeps rewriting its start value, so the new volume equals the current one.
+        [UnityTest]
+        public IEnumerator SetVolume_ToTheCurrentValueDuringAPausedMasterFade_CancelsTheFade()
+        {
+            const float FadeSeconds = 1f;
+            Time.timeScale = 0f;
+            BroAudio.SetVolume(0.1f, FadeSeconds);
+            yield return WaitFrames(2);
+            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadMasterDb(), DecibelTolerance, "Precondition: the paused fade should not have moved.");
+
+            BroAudio.SetVolume(AudioConstant.FullVolume, 0f);
+            Time.timeScale = 1f;
+            yield return new WaitForSeconds(FadeSeconds + 0.5f);
+
+            Assert.AreEqual(AudioConstant.FullDecibelVolume, ReadMasterDb(), DecibelTolerance,
+                "The volume set last should hold; the paused fade resumed and overwrote it.");
+        }
+
+        private static float ReadMasterDb()
+        {
+            return ReadDb(SoundManager.Instance.AudioMixer, BroName.MasterTrackName);
         }
     }
 }

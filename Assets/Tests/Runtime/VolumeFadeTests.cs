@@ -86,6 +86,8 @@ namespace Ami.BroAudio.Tests
             Assert.IsTrue(SoundManager.Instance.AudioMixer.GetFloat(trackParaName, out float midDecibel));
             Assert.AreEqual(20f * Mathf.Log10(midVolume), midDecibel, DecibelTolerance,
                 "Every frame of the ramp must reach the track's exposed mixer parameter as the decibel conversion of that frame's linear value.");
+            Assert.AreEqual(AudioConstant.FullVolume, player.AudioSource.volume, LinearTolerance,
+                "A fade after the voice has started moves on the track; the AudioSource holds the starting level.");
 
             yield return WaitUntilOrTimeout(() => player.GetVolume() <= FadedTargetVolume + ArrivalEpsilon,
                 "the per-type fade to reach its target volume", FadeDownDuration + ArrivalSlack);
@@ -96,7 +98,7 @@ namespace Ami.BroAudio.Tests
             Assert.AreEqual(FadedTargetDecibel, endDecibel, DecibelTolerance,
                 "The faded-to value must reach the track's exposed mixer parameter in decibels - GetVolume() alone is only the input to that write.");
 
-            // Unlike the master fade (TEST_FINDINGS #51), a zero-fade SetVolume on a Fader cancels its ramp.
+            // A zero-fade SetVolume on a Fader cancels its ramp.
             BroAudio.SetVolume(BroAudioType.SFX, AudioConstant.FullVolume, 0f);
             yield return WaitFrames(1);
             Assert.AreEqual(AudioConstant.FullVolume, player.GetVolume(), LinearTolerance, "The per-type volume should be restored before leaving this test.");

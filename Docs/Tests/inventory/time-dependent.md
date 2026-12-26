@@ -1,6 +1,6 @@
 # Time-dependent behavior
 
-Fades and pitch ramps advance on the frame clock (`Utility.GetDeltaTime()`); start/end schedules, loop seams and handovers run on `AudioSettings.dspTime`. Where one behavior mixes the two, its entry says so.
+Fades and pitch ramps advance on the frame clock (`Utility.GetDeltaTime()`); start/end schedules, loop seams and handovers run on `AudioSettings.dspTime`. Where one behavior mixes the two, its entry says so. A clip fade tied to a scheduled start or end runs on the frame clock but starts as far along as the DSP clock says it is late (`fadeInDelay` / `fadeOutDelay` in `PlayControl`), so two sounds that cross-fade at a seam stay together.
 
 ## Fade in — from clip's own FadeIn setting
 
@@ -58,7 +58,7 @@ Mirrors fade-in easing, applied to `_fadeOutData` in `StopControl`.
 
 - **Behavior**: sets an absolute (`SetScheduledStartTime`) or relative (`SetDelay`) DSP start. On a source not yet playing it calls `PlayInternal()` directly, bypassing the queue; on a playing source it calls `AudioSource.SetScheduledStartTime`, stalling playback until that time (kept intentionally). The `ISchedulable` members are `internal`, reached through `BroAudioChainingMethod`.
 - **Observable**: the playhead stays at the start sample until the scheduled time. On a reschedule while playing, `IsPlaying`/`IsActive` stay true and `OnPause` does not fire — the stall shows only on the raw `AudioSource` playhead.
-- **Edge cases**: a past time clamps to now (`Math.Max` in `SchedulePlayback`); a second call before start adjusts `_secondsUntilScheduledStart` by the delta rather than resetting it.
+- **Edge cases**: a past time clamps to now (`Math.Max` in `SchedulePlayback`); the wait re-reads `_pref.ScheduledStartTime` against the DSP clock each frame, so a second call before start simply moves it.
 
 ## Scheduled end time — `ISchedulable.SetScheduledEndTime`
 

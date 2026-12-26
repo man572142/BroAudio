@@ -8,13 +8,14 @@ Volume composes at two levels: a linear product inside each player, and master v
   - `_clipVolume` is seeded at play start (`SetupClipVolume`) from `_clip.Volume * entity.GetMasterVolume()`; clip and entity volume are one fader from then on and cannot be told apart.
   - `_trackVolume` is set by `BroAudio.SetVolume(SoundID, ...)`, on active players of that ID only; nothing persists for later plays.
   - `_audioTypeVolume` is set by `BroAudio.SetVolume(BroAudioType, ...)`, which both stores `_audioTypePref[type].Volume` for future plays (applied in `PlayControl` unless `_audioTypeVolume.IsFading`) and pushes to live players of matching type.
-  - The product goes to the mixer track parameter in dB. With no mixer group (`TryGetMixerAndTrack` fails) it goes to `AudioSource.volume`, linear and outside the mixer, so master volume does not reach that voice.
+  - On a routed player the product is split: `AudioSource.volume` holds the level the sound started at (clamped to 1, and 1 for a sound that starts silent), and the track takes the rest, `(product / source volume)` in dB. The source only rises when the track's +20 dB ceiling can't reach the product.
+  - With no mixer group (`TryGetMixerAndTrack` fails) the product goes to `AudioSource.volume`, linear and outside the mixer, so master volume does not reach that voice.
 - **Master volume** (`SoundManager.SetMasterVolume`, also `BroAudio.SetVolume(vol)` and `SetVolume(BroAudioType.All, ...)`): writes the mixer's `BroName.MasterTrackName` parameter in dB. It is not a term in the player product, so `IAudioPlayer.GetVolume()` never reflects it.
 
 ### Master volume attenuates every voice
 
 - **Observable**: `SoundManager.Instance.AudioMixer.GetFloat(BroName.MasterTrackName, out db)` against `vol.ToDecibel()`. Assert `GetFloat`'s return: `SafeSetFloat`/`SafeGetFloat` no-op silently on a missing exposed parameter.
-- **Edge cases**: `0` clamps to `AudioConstant.MinVolume` before the log; values above 1 boost (`ToDecibel`'s `allowBoost` defaults to true); a fade lerps in dB space, unlike player fades.
+- **Edge cases**: `0` clamps to `AudioConstant.MinVolume` before the log; values above 1 boost (`ToDecibel`'s `allowBoost` defaults to true); a fade lerps in dB space, unlike player fades. Every call stops the running master fade first, including one whose target equals the current volume.
 
 ### Per-type volume reaches live and future players
 
@@ -55,12 +56,13 @@ Volume composes at two levels: a linear product inside each player, and master v
 
 ### Virtual-track release keeps loudness continuous
 
-- **Behavior**: a player virtualized for `VirtualReleaseGracePeriod` returns its track (`ReleaseVirtualTrack`) and puts the current linear product on `AudioSource.volume`; on reacquire (`ReacquireVirtualTrack`) it resets `AudioSource.volume` to full and `UpdateVolume()` writes the mixer again.
+- **Behavior**: a player virtualized for `VirtualReleaseGracePeriod` returns its track (`ReleaseVirtualTrack`) and puts the current linear product on `AudioSource.volume`; on reacquire (`ReacquireVirtualTrack`) it borrows a track the same way a starting sound does (`TryBorrowTrack`).
 - **Edge cases**: needs a genuinely virtualized voice (more voices than Max Real Voices), which is hard to force in a small scene.
 
 ### AudioSource.volume on routed vs unrouted players
 
-- **Observable**: after `SetVolume(0.5f, 0f)`, a routed player's `AudioSource.volume` stays 1 and its track reads `0.5f.ToDecibel()`; an unrouted player's `AudioSource.volume` reads `0.5`.
+- **Observable**: after the voice has started, `SetVolume(0.5f, 0f)` leaves a routed player's `AudioSource.volume` at its starting level (1) and its track reads `0.5f.ToDecibel()`; an unrouted player's `AudioSource.volume` reads `0.5`. A level set before the voice starts lands on `AudioSource.volume` with the track at 0 dB.
+- **Edge cases**: `GetOutputData` and `GetSpectrumData` divide the source volume back out, so a reading doesn't depend on this split. `OnAudioFilterRead` callbacks do see it.
 
 ## Pitch
 
@@ -90,13 +92,15 @@ Volume composes at two levels: a linear product inside each player, and master v
 
 ### Each player acquires a pooled mixer track at play start
 
-- **Behavior**: `SetupAudioTrack` → `Mixer.GetTrack(TrackType)`, Generic by default; `AsDominator()` switches `TrackType` to `Dominator` (a separate, smaller pool) before acquisition.
+- **Behavior**: `SetupAudioTrack` → `TryBorrowTrack` → `Mixer.GetTrack(TrackType, startState)`, right before the source starts or is scheduled. Generic by default; `AsDominator()` switches `TrackType` to `Dominator` (a separate, smaller pool) before acquisition. `startState` is `Silent` when the product is 0 (a fade-in), else `EffectRouted` or `Dry`.
 - **Observable**: after start, `AudioSource.outputAudioMixerGroup` is non-null and names a Generic track.
 
-### Returned tracks go back to the right pool, silenced
+### Idle tracks rest where sounds start
 
-- **Behavior**: `IAudioMixerPool.ReturnTrack` recycles to the Generic or Dominator pool. `SilenceTrackBeforeReturn` first sets the track (and its send, if `IsUsingTrackEffect`) to `MinDecibelVolume`, so the next borrower does not inherit this player's level.
-- **Observable**: sequential plays past the pool size get reused groups, never null or a warning.
+- **Behavior**: `AudioTrackObjectPool` keeps one queue per `IdleTrackState` (dominator tracks have no send, so no `EffectRouted`) and keeps them equally full: a returned track rests in the scarcest state, and a state that falls behind is restocked from the fullest one as it is borrowed from. A borrower takes the longest-rested track of its state, so it changes no mixer level at its onset.
+- **Limit**: a burst in one state larger than its queue borrows tracks that are still moving there: from Unity 6.6 the extra sounds can lose part of their attack, and on earlier versions a dry one that takes an effect-routed track starts slightly loud while the send closes.
+- **Authored level**: a sound started before the mixer accepts `SetFloat` plays on its track as authored, so the mixer asset authors its tracks in the states a new pool assigns them. `SoundManager.Start` (`RestIdleTracks`) sets them whatever the asset says.
+- **Observable**: sequential plays past the pool size get reused groups, never null or a warning. Before a play, the track it is about to take already reads its state's levels on `<Track>` and `<Track>_Effect`. The authored level is what `GetFloat` reads outside Play Mode. The onset itself needs the listener's mix (`OnAudioFilterRead`).
 
 ### A track effect moves volume to the send parameter
 

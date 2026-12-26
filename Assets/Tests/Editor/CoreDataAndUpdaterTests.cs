@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Ami.BroAudio.Data;
 using Ami.BroAudio.Tests;
+using Ami.BroAudio.Tools;
+using Ami.Extension;
+using Ami.Extension.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.TestTools;
 
 namespace Ami.BroAudio.Editor.Tests
@@ -72,44 +76,19 @@ namespace Ami.BroAudio.Editor.Tests
         #endregion
 
         #region BroUpdater version gates
-        private const BindingFlags PrivateStatic = BindingFlags.NonPublic | BindingFlags.Static;
-
-        /// <summary>Private member names on the global-namespace <see cref="BroUpdater"/>, resolved lazily with a named failure.</summary>
-        private static class ReflectedBroUpdater
-        {
-            public const string PlaybackGroupFirstReleasedVersion = "PlaybackGroupFirstReleasedVersion";
-            public const string AssetBasedSoundIDFirstReleasedVersion = "AssetBasedSoundIDFirstReleasedVersion";
-            public const string AddPlaybackGroupDrawedProperty = "AddPlaybackGroupDrawedProperty";
-            public const string CreateGlobalPlaybackGroup = "CreateGlobalPlaybackGroup";
-
-            public static MethodInfo Method(string name)
-            {
-                MethodInfo method = typeof(BroUpdater).GetMethod(name, PrivateStatic);
-                Assert.IsNotNull(method, $"Reflection: BroUpdater.{name} could not be resolved - renamed or moved? Update CoreDataAndUpdaterTests.");
-                return method;
-            }
-
-            public static Version VersionProperty(string name)
-            {
-                PropertyInfo property = typeof(BroUpdater).GetProperty(name, PrivateStatic);
-                Assert.IsNotNull(property, $"Reflection: BroUpdater.{name} could not be resolved - renamed or moved? Update CoreDataAndUpdaterTests.");
-                return (Version)property.GetValue(null);
-            }
-        }
-
         /// <summary>Invokes a BroUpdater step shaped (ref bool isDirty, Version oldVersion, TSetting setting) and returns isDirty.</summary>
         private static bool InvokeUpgradeStep(string methodName, Version oldVersion, ScriptableObject setting)
         {
             object[] args = { false, oldVersion, setting };
-            ReflectedBroUpdater.Method(methodName).Invoke(null, args);
+            EditorReflected.StaticMethod(typeof(BroUpdater), methodName).Invoke(null, args);
             return (bool)args[0];
         }
 
         [Test]
         public void VersionGates_AreThePlaybackGroupAndAssetBasedSoundIdReleases()
         {
-            Assert.AreEqual(new Version(2, 0, 0), ReflectedBroUpdater.VersionProperty(ReflectedBroUpdater.PlaybackGroupFirstReleasedVersion));
-            Assert.AreEqual(new Version(3, 1, 0), ReflectedBroUpdater.VersionProperty(ReflectedBroUpdater.AssetBasedSoundIDFirstReleasedVersion));
+            Assert.AreEqual(new Version(2, 0, 0), EditorReflected.StaticProperty<Version>(typeof(BroUpdater), EditorReflected.BroUpdater.PlaybackGroupFirstReleasedVersion));
+            Assert.AreEqual(new Version(3, 1, 0), EditorReflected.StaticProperty<Version>(typeof(BroUpdater), EditorReflected.BroUpdater.AssetBasedSoundIDFirstReleasedVersion));
         }
 
         // Strict `<`: an install already on 2.0.0 is left alone.
@@ -126,7 +105,7 @@ namespace Ami.BroAudio.Editor.Tests
                 new EditorSetting.AudioTypeSetting { AudioType = BroAudioType.SFX, DrawedProperty = Existing },
             };
 
-            bool isDirty = InvokeUpgradeStep(ReflectedBroUpdater.AddPlaybackGroupDrawedProperty, Version.Parse(oldVersion), setting);
+            bool isDirty = InvokeUpgradeStep(EditorReflected.BroUpdater.AddPlaybackGroupDrawedProperty, Version.Parse(oldVersion), setting);
 
             Assert.AreEqual(expectAdded, isDirty, "The setting is reported dirty exactly when the gate opens.");
             foreach (EditorSetting.AudioTypeSetting typeSetting in setting.AudioTypeSettings)
@@ -146,10 +125,70 @@ namespace Ami.BroAudio.Editor.Tests
             DefaultPlaybackGroup existing = alreadyHasGroup ? NewScriptableObject<DefaultPlaybackGroup>() : null;
             setting.GlobalPlaybackGroup = existing;
 
-            bool isDirty = InvokeUpgradeStep(ReflectedBroUpdater.CreateGlobalPlaybackGroup, Version.Parse(oldVersion), setting);
+            bool isDirty = InvokeUpgradeStep(EditorReflected.BroUpdater.CreateGlobalPlaybackGroup, Version.Parse(oldVersion), setting);
 
             Assert.IsFalse(isDirty);
             Assert.AreSame(existing, setting.GlobalPlaybackGroup, "The global playback group must be left exactly as it was.");
+        }
+        #endregion
+
+        #region Adding mixer tracks
+        private const string GenericTrack = "Track1";
+        private const float LevelTolerance = 0.01f;
+
+        [Test]
+        public void DuplicateBroAudioTrack_CopiesTheAuthoredLevelOfItsSource()
+        {
+            const float SourceLevel = -6f;
+            AudioMixer mixer = CopyShippedMixer();
+            Author(mixer, GenericTrack, SourceLevel);
+
+            Assert.AreEqual(SourceLevel, ReadAuthoredDb(mixer, DuplicateGenericTrack(mixer)), LevelTolerance);
+        }
+
+        /// <summary>Passing Unity a null snapshot crashes the Editor, so a regression here ends the run instead of failing.</summary>
+        [Test]
+        public void DuplicateBroAudioTrack_WithARenamedSnapshot_CopiesTheLevel()
+        {
+            const float SourceLevel = -6f;
+            AudioMixer mixer = CopyShippedMixer();
+            Author(mixer, GenericTrack, SourceLevel);
+            RenameSnapshot(mixer);
+
+            Assert.AreEqual(SourceLevel, ReadAuthoredDb(mixer, DuplicateGenericTrack(mixer)), LevelTolerance);
+        }
+
+        private static string DuplicateGenericTrack(AudioMixer mixer)
+        {
+            const string NewTrack = "AddedTrack";
+            BroAudioReflection.DuplicateBroAudioTrack(mixer, FindGroup(mixer, BroName.MainTrackName), FindGroup(mixer, GenericTrack), NewTrack);
+            return NewTrack;
+        }
+
+        private static void RenameSnapshot(AudioMixer mixer)
+        {
+            AudioMixerSnapshot snapshot = mixer.FindSnapshot(BroAudioReflection.DefaultSnapshot);
+            Assert.IsTrue(snapshot, "Precondition: the shipped mixer should have its default snapshot.");
+            snapshot.name = "Renamed";
+            EditorUtility.SetDirty(snapshot);
+        }
+
+        private static void Author(AudioMixer mixer, string trackName, float decibel)
+        {
+            Assert.IsTrue(BroAudioReflection.TrySetAuthoredVolume(FindGroup(mixer, trackName), decibel), $"Precondition: {trackName} should take a level.");
+        }
+
+        private static float ReadAuthoredDb(AudioMixer mixer, string trackName)
+        {
+            Assert.IsTrue(BroAudioReflection.TryGetAuthoredVolume(FindGroup(mixer, trackName), out float decibel), $"{trackName} should have an authored level.");
+            return decibel;
+        }
+
+        private static AudioMixerGroup FindGroup(AudioMixer mixer, string groupName)
+        {
+            AudioMixerGroup group = Array.Find(mixer.FindMatchingGroups(groupName), x => x.name == groupName);
+            Assert.IsTrue(group, $"Precondition: the mixer should have a {groupName} group.");
+            return group;
         }
         #endregion
     }
