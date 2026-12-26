@@ -1,0 +1,95 @@
+// BroAudio release check. Set up once as a Pipeline job ("Pipeline script from SCM", this repo, branch DEV_Unity6,
+// script path CI/Jenkinsfile); see CI/README.md. Windows agent only: it drives the Unity editors installed by Unity Hub.
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 6, unit: 'HOURS')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    parameters {
+        string(name: 'UNITY_VERSIONS', defaultValue: '', description: 'Comma-separated editor versions to check, e.g. "2020.3.49f1,6000.6.11f1". Empty = every editor under C:\\Program Files\\Unity\\Hub\\Editor.')
+        string(name: 'PACKAGE_DIR', defaultValue: 'D:\\UnityProjects\\BroPackages', description: 'Where BroAudio<version>.unitypackage is written, and where the old package is read from.')
+        string(name: 'OLD_PACKAGE', defaultValue: 'BroAudio3.1.0.unitypackage', description: 'Older release in PACKAGE_DIR to upgrade from.')
+        booleanParam(name: 'SKIP_EXPORT', defaultValue: false, description: 'Check the BroAudio<version>.unitypackage already in PACKAGE_DIR instead of exporting it again. Off: the export replaces that file.')
+        booleanParam(name: 'SKIP_UPGRADE', defaultValue: false, description: 'Skip the upgrade-from-OLD_PACKAGE check.')
+        booleanParam(name: 'SKIP_SMOKE', defaultValue: false, description: 'Build, but do not run the builds.')
+    }
+
+    environment {
+        HUB_EDITORS = 'C:\\Program Files\\Unity\\Hub\\Editor'
+        WORK_ROOT = 'D:\\UnityProjects\\Build\\ReleaseCheck'
+    }
+
+    stages {
+        stage('Prepare') {
+            steps {
+                // Results and logs from an earlier build must not be reported again.
+                powershell '''
+                    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$env:WORKSPACE\\release-results", "$env:WORKSPACE\\release-logs"
+                    exit 0
+                '''
+            }
+        }
+
+        stage('Export package') {
+            when { expression { !params.SKIP_EXPORT } }
+            steps {
+                powershell '''
+                    & "$env:WORKSPACE\\CI\\export-package.ps1" -RepoRoot $env:WORKSPACE -OutputDir $env:PACKAGE_DIR -HubEditors $env:HUB_EDITORS
+                    exit $LASTEXITCODE
+                '''
+            }
+        }
+
+        // One stage per editor, so the stage view shows which editor is running and which one failed. A failing
+        // editor marks its own stage and the build red, and the next editor still runs.
+        stage('Release checks') {
+            steps {
+                script {
+                    String listed = params.UNITY_VERSIONS?.trim()
+                    if (!listed) {
+                        listed = powershell(returnStdout: true, script: '''
+                            Get-ChildItem -Directory $env:HUB_EDITORS | Where-Object { Test-Path (Join-Path $_.FullName 'Editor\\Unity.exe') } |
+                                Sort-Object Name | ForEach-Object { $_.Name }
+                        ''')
+                    }
+                    List<String> editors = []
+                    for (String e : listed.split('[,\\r\\n]+')) {
+                        if (e.trim()) { editors.add(e.trim()) }
+                    }
+                    echo "Editors: ${editors.join(', ')}"
+
+                    for (String editor : editors) {
+                        stage("Unity ${editor}") {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                                withEnv(["CHECK_EDITOR=${editor}"]) {
+                                    powershell '''
+                                        $a = @{ RepoRoot = $env:WORKSPACE; PackageDir = $env:PACKAGE_DIR; OldPackage = $env:OLD_PACKAGE;
+                                                UnityVersions = $env:CHECK_EDITOR; HubEditors = $env:HUB_EDITORS; WorkRoot = $env:WORK_ROOT;
+                                                ResultsFile = "$env:WORKSPACE\\release-results\\$env:CHECK_EDITOR.xml" }
+                                        if ($env:SKIP_UPGRADE -eq 'true') { $a.SkipUpgrade = $true }
+                                        if ($env:SKIP_SMOKE -eq 'true') { $a.SkipSmoke = $true }
+                                        New-Item -ItemType Directory -Force -Path "$env:WORKSPACE\\release-results" | Out-Null
+                                        & "$env:WORKSPACE\\CI\\release-check.ps1" @a
+                                        exit $LASTEXITCODE
+                                    '''
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit allowEmptyResults: true, testResults: 'release-results/*.xml'
+            archiveArtifacts artifacts: 'release-logs/**', allowEmptyArchive: true
+        }
+    }
+}

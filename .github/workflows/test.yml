@@ -45,6 +45,9 @@ jobs:
       - name: Every expected log is matched by its tag, not its text
         run: python3 .github/scripts/check_log_expectations.py
 
+      - name: package.json and BroVersion.CodeBaseVersion agree
+        run: python3 .github/scripts/check_version_consistency.py
+
       # The same derivation check_test_suites.py uses after each leg; printed here so a pull request shows
       # which fixtures its legs will be held to before any Editor starts.
       - name: Derive the fixtures each leg must run
