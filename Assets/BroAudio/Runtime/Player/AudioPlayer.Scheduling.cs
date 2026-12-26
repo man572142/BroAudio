@@ -1,13 +1,11 @@
 using UnityEngine;
 using Ami.Extension;
-using System.Collections;
 
 namespace Ami.BroAudio.Runtime
 {
     [RequireComponent(typeof(AudioSource))]
     public partial class AudioPlayer : MonoBehaviour, IAudioPlayer, IPlayable, IRecyclable<AudioPlayer>
     {
-        private double _secondsUntilScheduledStart;
         private double _pauseDspTime;
         private double _playbackEndDspTime;
         // True when _pref.ScheduledEndTime was computed from the clip's duration (and may therefore be
@@ -18,9 +16,8 @@ namespace Ami.BroAudio.Runtime
         {
             if (_pref.ScheduledStartTime > 0d) // Scheduled has higher priority than clip.delay
             {
-                var dspTime = AudioSettings.dspTime;
-                AudioSource.PlayScheduled(System.Math.Max(_pref.ScheduledStartTime, dspTime));
-                _secondsUntilScheduledStart = _pref.ScheduledStartTime - dspTime;
+                _pref.ScheduledStartTime = System.Math.Max(_pref.ScheduledStartTime, AudioSettings.dspTime);
+                AudioSource.PlayScheduled(_pref.ScheduledStartTime);
             }
 
             ScheduleEndTime();
@@ -137,7 +134,6 @@ namespace Ami.BroAudio.Runtime
             if (_pref.ScheduledStartTime > 0d)
             {
                 _pref.ScheduledStartTime += delta;
-                _secondsUntilScheduledStart += delta;
                 if (AudioSource.isPlaying && _pref.ScheduledStartTime > AudioSettings.dspTime)
                 {
                     AudioSource.SetScheduledStartTime(_pref.ScheduledStartTime);
@@ -159,11 +155,6 @@ namespace Ami.BroAudio.Runtime
 
         IAudioPlayer ISchedulable.SetScheduledStartTime(double dspTime)
         {
-            if (_pref.ScheduledStartTime > 0d)
-            {
-                // Recalculate the time when WaitForScheduledStartTime() is already running
-                _secondsUntilScheduledStart += dspTime - _pref.ScheduledStartTime;
-            }
             _pref.ScheduledStartTime = dspTime;
 
             // isPlaying will return true once it's scheduled, even if it's not actually playing
@@ -205,15 +196,6 @@ namespace Ami.BroAudio.Runtime
             if (_pref.ScheduledStartTime <= 0 && _clip != null && _clip.Delay > 0)
             {
                 _pref.ScheduledStartTime = AudioSettings.dspTime + _clip.Delay;
-            }
-        }
-
-        private IEnumerator WaitForScheduledStartTime()
-        {
-            while (_secondsUntilScheduledStart > 0)
-            {
-                yield return null;
-                _secondsUntilScheduledStart -= Utility.GetDeltaTime();
             }
         }
     }

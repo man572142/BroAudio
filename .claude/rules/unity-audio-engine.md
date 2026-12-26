@@ -27,9 +27,15 @@ Hand-verified engine behavior, distilled from the maintainer's research notes. W
 
 ## Volume & mixer
 - `AudioSource.volume` is linear (scales the clip data directly); only AudioMixer parameters take the logarithmic/dB conversion.
-- `AudioMixer.SetFloat` silently fails in `Awake`/`OnEnable` on the first Play Mode frame ([discussion](https://discussions.unity.com/t/audiomixer-setfloat-doesnt-work-on-awake/579429)) — bootstrap ordering matters.
+- `AudioMixer.SetFloat` silently fails in `Awake`/`OnEnable` on the first Play Mode frame ([discussion](https://discussions.unity.com/t/audiomixer-setfloat-doesnt-work-on-awake/579429)), and works from `Start` of that same frame on — bootstrap ordering matters.
+- From Unity 6.6 a mixer group-volume `SetFloat` ramps linearly over one DSP buffer (earlier versions jump); a level changed in the frame a voice starts swallows its attack, or lets the start of a fade-in through. `AudioSource.volume` applies at once on every version.
+- `AudioSource.volume` moves in one step per DSP buffer, so a fade driven by it ticks audibly on a pure tone where a mixer level doesn't. Use the source for a starting level and the mixer for anything that moves.
+- Mixer send levels ramp over one DSP buffer on every version, so a send raised in the frame a voice starts swallows its attack even where group volumes jump. Have the send already open before the voice starts.
+- A frame's `SetFloat` and `Play()` reach the audio thread together in `PostLateUpdate.UpdateAudio`: calling `SetFloat` earlier in the frame, or a few frames earlier, gives the ramp no lead. Only real time of at least one DSP buffer does.
+- `GetOutputData`, `GetSpectrumData` and `OnAudioFilterRead` on a source's GameObject all read the signal after `AudioSource.volume`, and before the mixer.
 - `AudioMixer.SetFloat` with a null parameter name crashes the engine ([issue](https://issuetracker.unity3d.com/issues/unity-crashes-when-audiomixer-dot-setfloat-name-parameter-is-null)).
 - Mixer Sends clamp to 0 dB in the GUI but accept up to +20 dB via `SetFloat`.
+- With Auto Mixer Suspend on, the first voice routed into a mixer after the audio engine starts or resets fades in over one DSP buffer when that mixer holds a Duck Volume effect (BroAudioMixer's Master does), swallowing its attack. Neither elapsed time nor an unrouted voice wakes it; later wakes after idling are clean. Keep suspend off on BroAudioMixer.
 
 ## Pitch
 - Pitch is implemented as playback-speed change. Negative pitch rewinds; rewinding back to `time == 0` fires `Stop()`, and the source will NOT resume even after pitch is set positive again.

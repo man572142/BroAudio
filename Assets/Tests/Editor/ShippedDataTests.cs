@@ -3,17 +3,20 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Ami.BroAudio.Editor.Setting;
+using Ami.BroAudio.Runtime;
 using Ami.BroAudio.Tools;
+using Ami.Extension;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace Ami.BroAudio.Editor.Tests
 {
     /// <summary>
     /// Integrity of shipped data: the BroInstruction asset (read via <see cref="SerializedObject"/>, never
-    /// mutated) and EditorSetting's factory values.
+    /// mutated), the mixer's authored track levels and EditorSetting's factory values.
     /// <para>
     /// Checks the COMMITTED BroInstruction under <c>Resources~/Editor</c>, deserialized from disk since the
     /// <c>~</c> hides it from the AssetDatabase: the gitignored <c>Editor/Resources</c> copy can be stale either way.
@@ -42,6 +45,47 @@ namespace Ami.BroAudio.Editor.Tests
             }
             Assert.IsTrue(asset, $"{path} did not deserialize to a {nameof(BroInstruction)}.");
             return asset;
+        }
+
+        /// <summary>
+        /// A sound started before the mixer accepts SetFloat plays on its track as the mixer asset authors it, so the
+        /// asset has to author every track where a new pool expects it to rest.
+        /// </summary>
+        [TestCase(BroName.GenericTrackName, false)]
+        [TestCase(BroName.DominatorTrackName, true)]
+        public void EveryPooledTrack_IsAuthoredWhereANewPoolExpectsIt(string trackPrefix, bool isDominator)
+        {
+            AudioMixer mixer = CopyShippedMixer();
+            AudioMixerGroup[] tracks = mixer.FindMatchingGroups(trackPrefix);
+            Assert.IsNotEmpty(tracks, $"Non-vacuity: the shipped mixer should have {trackPrefix} groups.");
+
+            AudioTrackObjectPool pool = new AudioTrackObjectPool(mixer, tracks, isDominator);
+            IdleTrackState[] states = isDominator
+                ? new[] { IdleTrackState.Dry, IdleTrackState.Silent }
+                : new[] { IdleTrackState.Dry, IdleTrackState.Silent, IdleTrackState.EffectRouted };
+
+            List<string> offLevel = new List<string>();
+            for (int i = 0; i < tracks.Length; i++)
+            {
+                // Taking the states in turn keeps the pool balanced, so it never moves a track itself.
+                IdleTrackState state = states[i % states.Length];
+                string track = pool.Extract(state).name;
+                CheckAuthoredLevel(mixer, track, state == IdleTrackState.Dry, state, offLevel);
+                if (!isDominator)
+                {
+                    CheckAuthoredLevel(mixer, track + BroName.EffectParaNameSuffix, state == IdleTrackState.EffectRouted, state, offLevel);
+                }
+            }
+            Assert.IsEmpty(offLevel, "Authored away from where the pool expects them: " + string.Join(", ", offLevel));
+        }
+
+        private static void CheckAuthoredLevel(AudioMixer mixer, string parameterName, bool isOpen, IdleTrackState state, List<string> offLevel)
+        {
+            Assert.IsTrue(mixer.GetFloat(parameterName, out float decibel), $"{parameterName} should be an exposed mixer parameter.");
+            if (!Mathf.Approximately(decibel, isOpen ? AudioConstant.FullDecibelVolume : AudioConstant.MinDecibelVolume))
+            {
+                offLevel.Add($"{parameterName} ({decibel} dB as {state})");
+            }
         }
 
         /// <summary>

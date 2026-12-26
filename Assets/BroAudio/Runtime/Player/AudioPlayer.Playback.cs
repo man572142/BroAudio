@@ -113,7 +113,6 @@ namespace Ami.BroAudio.Runtime
                 AudioSource.timeSamples = GetSample(audioClip.frequency, _clip.StartPosition);
                 SetInitialPitch(_pref.Entity, audioTypePref);
                 SetSpatial(_pref);
-                SetupAudioTrack(audioTypePref);
             }
             
             bool clipVolumeReady = !isMusicPlayer || !musicPlayer.NeedTransition;
@@ -125,12 +124,20 @@ namespace Ami.BroAudio.Runtime
             ResolveScheduledTiming(isResuming, out double endDspTime);
             _playbackEndDspTime = endDspTime;
 
+            // The frame that notices a scheduled moment is late for it, by a different amount each time. Two sounds that
+            // cross-fade at that moment only stay together if each fade makes up for its own delay.
+            float fadeInDelay = 0f;
             if (!isResuming)
             {
-                SchedulePlayback();
-                if (_secondsUntilScheduledStart > 0)
+                if (_pref.ScheduledStartTime > 0)
                 {
-                    yield return WaitForScheduledStartTime();
+                    SetupAudioTrack(audioTypePref);
+                }
+                SchedulePlayback();
+                while (AudioSettings.dspTime < _pref.ScheduledStartTime)
+                {
+                    yield return null;
+                    fadeInDelay = (float)(AudioSettings.dspTime - _pref.ScheduledStartTime);
                 }
             }
 
@@ -146,20 +153,22 @@ namespace Ami.BroAudio.Runtime
                 while (musicPlayer.IsWaitingForTransition)
                 {
                     yield return null;
+                    fadeInDelay = 0f;
                 }
             }
 
             // On resume, start is past — UnPause (via StartPlaying) restores playback without rewinding; re-arm the rebased end time after.
-            if (isResuming || _pref.ScheduledStartTime <= 0)
-            {
-                StartPlaying();
-            }
-
             if (isResuming)
             {
+                StartPlaying();
                 // Replace the provisional rebased end (see RebaseScheduleAfterPause) now that the source is un-paused.
                 RecalculateScheduledEndTime();
                 ScheduleEndTime();
+            }
+            else if (_pref.ScheduledStartTime <= 0)
+            {
+                SetupAudioTrack(audioTypePref);
+                StartPlaying();
             }
 
             if (!HasStartedPlaying)
@@ -172,7 +181,7 @@ namespace Ami.BroAudio.Runtime
             
             if (_pref.TryGetFadeIn(_clip.FadeIn, out var fadeIn, out var fadeInEase))
             {
-                _clipVolume.Fade(fadeIn, fadeInEase, _onUpdate, (IAudioPlayer)this);
+                _clipVolume.Fade(fadeIn, fadeInEase, _onUpdate, (IAudioPlayer)this, fadeInDelay);
                 while (_clipVolume.IsFading)
                 {
                     yield return null;
@@ -192,10 +201,12 @@ namespace Ami.BroAudio.Runtime
             // Re-read _playbackEndDspTime every frame from here on — a mid-play pitch change recomputes it.
             if (_pref.TryGetFadeOut(_clip.FadeOut, out float fadeOut, out var fadeOutEase))
             {
+                float fadeOutDelay = 0f;
                 while (AudioSettings.dspTime < _playbackEndDspTime - fadeOut)
                 {
                     yield return null;
                     _onUpdate?.Invoke(this);
+                    fadeOutDelay = (float)(AudioSettings.dspTime - (_playbackEndDspTime - fadeOut));
                 }
 
                 if (_pref.IsLoop(LoopType.SeamlessLoop))
@@ -204,7 +215,7 @@ namespace Ami.BroAudio.Runtime
                 }
 
                 _clipVolume.SetTarget(0f);
-                _clipVolume.Fade(fadeOut, fadeOutEase, _onUpdate, (IAudioPlayer)this);
+                _clipVolume.Fade(fadeOut, fadeOutEase, _onUpdate, (IAudioPlayer)this, fadeOutDelay);
                 while (_clipVolume.IsFading)
                 {
                     yield return null;
@@ -248,24 +259,27 @@ namespace Ami.BroAudio.Runtime
             _stopMode = default;
         }
 
+        /// <summary>
+        /// Call right before the source starts, once the starting volume is known: the track is chosen by it.
+        /// </summary>
         private void SetupAudioTrack(IAudioPlaybackPref audioTypePref)
         {
+#if !UNITY_WEBGL
+            ReturnTrack(); // A sound paused before its scheduled start is set up again with its track still in hand.
+#endif
             if (IsDominator)
             {
                 TrackType = AudioTrackType.Dominator;
             }
+            else
+            {
+                CurrentActiveTrackEffects |= audioTypePref.EffectType;
+            }
 
 #if !UNITY_WEBGL
-            AudioTrack = Mixer.GetTrack(TrackType);
-            // Claim the borrowed track at our own level before anything can start the source: SetupClipVolume
-            // is the next write, and it's deferred past a music transition (and past PlayScheduled).
+            TryBorrowTrack();
             UpdateVolume(true);
 #endif
-
-            if (!IsDominator)
-            {
-                SetTrackEffect(audioTypePref.EffectType, SetEffectMode.Add);
-            }
         }
         
         private void SetupClipVolume()
