@@ -17,6 +17,9 @@ public static class BroUpdater
     private const string DemoAudioAssetGUID = "6ae8d9cb032bc1c40a8f7d4bd78c9337";
     private static Version PlaybackGroupFirstReleasedVersion => new Version(2,0,0);
     private static Version AssetBasedSoundIDFirstReleasedVersion => new Version(3,1,0);
+    private static Version MixerAutoSuspendOffFirstReleasedVersion => new Version(3,3,1);
+
+    private const string MixerEnableSuspendProperty = "m_EnableSuspend";
 
 #pragma warning disable CS0618 // Type or member is obsolete
     public static void Process(AudioMixer mixer, BroAudioData coreData)
@@ -57,6 +60,7 @@ public static class BroUpdater
         string corePath = mixerPath.Remove(mixerPath.LastIndexOf('/'));
 
         MoveEditorAssets(corePath);
+        DisableMixerAutoSuspend(mixer, currentVersion);
         RemoveDemoAssetsIfNotExist(corePath, coreData);
 
         if (BroVersion.Version < AssetBasedSoundIDFirstReleasedVersion)
@@ -153,6 +157,30 @@ public static class BroUpdater
             runtimeSetting.GlobalPlaybackGroup = globalPlaybackGroup;
             isDirty = true;
         }
+    }
+
+    /// <summary>
+    /// A suspended mixer fades its first voice in over one DSP buffer when it first wakes after the audio engine starts
+    /// or resets, which swallows that sound's attack. The user's mixer is a copy of the shipped one, so it keeps the old
+    /// setting until upgraded.
+    /// </summary>
+    private static void DisableMixerAutoSuspend(AudioMixer mixer, Version oldVersion)
+    {
+        if (oldVersion >= MixerAutoSuspendOffFirstReleasedVersion || !mixer)
+        {
+            return;
+        }
+
+        var serializedMixer = new SerializedObject(mixer);
+        SerializedProperty enableSuspend = serializedMixer.FindProperty(MixerEnableSuspendProperty);
+        if (enableSuspend == null || !enableSuspend.boolValue)
+        {
+            return;
+        }
+
+        enableSuspend.boolValue = false;
+        serializedMixer.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssetIfDirty(mixer);
     }
 
     private static void MoveEditorAssets(string corePath)

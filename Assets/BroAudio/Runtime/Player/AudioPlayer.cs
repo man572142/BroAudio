@@ -225,10 +225,6 @@ namespace Ami.BroAudio.Runtime
 
         private void ResetEffect()
         {
-            if(IsUsingTrackEffect && TryGetMixerAndTrack(out var mixer, out _))
-            {
-                mixer.SafeSetFloat(GetSendParaName(), AudioConstant.MinDecibelVolume);
-            }
             CurrentActiveTrackEffects = EffectType.None;
         }
 
@@ -259,8 +255,38 @@ namespace Ami.BroAudio.Runtime
         }
 #endif
 
-        public void GetOutputData(float[] samples, int channels) => AudioSource.GetOutputData(samples, channels);
-        public void GetSpectrumData(float[] samples, int channels, FFTWindow window) => AudioSource.GetSpectrumData(samples, channels, window);
+        public void GetOutputData(float[] samples, int channels)
+        {
+            AudioSource.GetOutputData(samples, channels);
+            RemoveSourceVolume(samples);
+        }
+
+        public void GetSpectrumData(float[] samples, int channels, FFTWindow window)
+        {
+            AudioSource.GetSpectrumData(samples, channels, window);
+            RemoveSourceVolume(samples);
+        }
+
+        /// <summary>
+        /// Unity reads both after AudioSource.volume, which holds a different share of the player's volume from one sound
+        /// to the next. Without it, the same sound always reads the same.
+        /// </summary>
+        private void RemoveSourceVolume(float[] samples)
+        {
+#if !UNITY_WEBGL
+            float sourceVolume = AudioSource.volume;
+            if (sourceVolume <= 0f || Mathf.Approximately(sourceVolume, AudioConstant.FullVolume))
+            {
+                return;
+            }
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] /= sourceVolume;
+            }
+#endif
+        }
+
         IAudioPlayer IAudioPlayer.OnAudioFilterRead(Action<float[], int> onAudioFilterRead)
         {
             if (!_audioFilterReader)

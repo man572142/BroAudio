@@ -40,11 +40,7 @@ namespace Ami.BroAudio.Runtime
             _pitchCoroutine = null;
             _nextPlayer = null;
             
-            if (TryGetMixerAndTrack(out var mixer, out var track))
-            {
-                SilenceTrackBeforeReturn(mixer);
-                Mixer?.ReturnTrack(TrackType, track);
-            }
+            ReturnTrack();
             TrackType = AudioTrackType.Generic;
 #if !UNITY_WEBGL
             _trackReleasedByVirtual = false;
@@ -88,8 +84,6 @@ namespace Ami.BroAudio.Runtime
 
             _proxy?.Dispose();
             _proxy = null;
-            // Only the unrouted paths (pool exhausted, virtualized) drive loudness through the source itself,
-            // but the next borrower of this player relies on the track for it.
             AudioSource.volume = AudioConstant.FullVolume;
         }
 

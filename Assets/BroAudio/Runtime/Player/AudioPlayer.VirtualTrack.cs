@@ -51,37 +51,29 @@ namespace Ami.BroAudio.Runtime
 
         private void ReleaseVirtualTrack()
         {
-            if (!TryGetMixerAndTrack(out var mixer, out var track))
+            if (!TryGetMixerAndTrack(out _, out _))
             {
                 return;
             }
 
-            SilenceTrackBeforeReturn(mixer);
-            Mixer?.ReturnTrack(AudioTrackType.Generic, track);
+            ReturnTrack();
             // Once unrouted (no mixer group), the source plays at AudioSource.volume directly to the
-            // listener. We normally keep that at full and drive loudness via the track, so preserve
-            // the player's real computed level here to avoid a full-volume blip while released.
-            AudioSource.volume = (_clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current).ClampNormalize();
-            AudioTrack = null;
+            // listener, so it has to carry the player's whole volume by itself.
+            AudioSource.volume = CurrentVolume.ClampNormalize();
             _trackReleasedByVirtual = true;
             _virtualElapsed = 0f;
         }
 
         private void ReacquireVirtualTrack()
         {
-            var track = Mixer.GetTrack(AudioTrackType.Generic);
-            if (track == null)
+            if (!TryBorrowTrack())
             {
                 // Pool still exhausted; stay released and retry next frame. The source remains
                 // audible but unrouted, same as the existing pool-exhaustion behavior.
                 return;
             }
 
-            AudioTrack = track;
             _trackReleasedByVirtual = false;
-
-            // Hand loudness control back to the mixer track by restoring the source to full volume.
-            AudioSource.volume = AudioConstant.FullVolume;
 
             // _mixerDecibelVolume is UnSet, so UpdateVolume recomputes from the faders and writes
             // to VolumeParaName, which routes to the send param automatically when effects are

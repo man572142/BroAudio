@@ -45,6 +45,7 @@ Hand-verified engine behavior that shapes this codebase — where it conflicts w
 - `PlayScheduled` needs `clip` assigned before the call, holds an AudioVoice from the call, and reports `isPlaying == true` immediately (as does `PlayDelayed`).
 - Seek by assigning `time`/`timeSamples`; re-calling `Play()` on a playing source resets to 0. After a clip finishes, `timeSamples` rests at the start sample, not 0.
 - `AudioMixer.SetFloat` silently fails in `Awake`/`OnEnable` on the first Play Mode frame, and crashes the engine if the parameter name is null.
+- Mixer level changes ramp over one DSP buffer (group volumes from Unity 6.6, sends always), so a sound must never move its track as it starts: `AudioTrackObjectPool` keeps idle tracks resting where sounds start (`IdleTrackState`), and the starting volume goes on `AudioSource.volume`.
 
 ## Logging & errors
 - Prefix every log with `Utility.LogTitle` (the `[BroAudio]` rich-text tag): `Debug.LogError(Utility.LogTitle + "...")`. Don't emit bare `Debug.Log*`.
