@@ -37,6 +37,7 @@ namespace Ami.Extension.Reflection
         public const string SendTargetProperty = "sendTarget";
         public const string ColorIndexParameter = "userColorIndex";
         public const string WetMixProperty = "enableWetMix";
+        private const string StartSnapshotProperty = "m_StartSnapshot";
 
         public static AudioMixerGroup DuplicateBroAudioTrack(AudioMixer mixer, AudioMixerGroup parentTrack, AudioMixerGroup sourceTrack, string newTrackName, ExposedParameterType exposedParameterType = ExposedParameterType.All)
         {
@@ -53,8 +54,10 @@ namespace Ami.Extension.Reflection
                 ExecuteMethod("OnSubAssetChanged", null, reflection.MixerClass, mixer);
 
                 CopyColorIndex(sourceTrack, newGroup, reflection);
-                CopyMixerGroupValue(ExposedParameterType.Volume, mixer, reflection.MixerGroupClass, sourceTrack.name, newGroup);
-                //CopyMixerGroupValue(ExposedParameterType.Pitch, mixer, reflection.MixerGroupClass, sourceTrack.name, newGroup);
+                if (TryGetAuthoredVolume(sourceTrack, out float volume))
+                {
+                    TrySetAuthoredVolume(newGroup, volume);
+                }
 
                 object effect = CopySendEffect(sourceTrack, newGroup, reflection);
 
@@ -85,33 +88,44 @@ namespace Ami.Extension.Reflection
             SetProperty(ColorIndexParameter, reflection.MixerGroupClass, targetGroup, colorIndex);
         }
 
-        private static void CopyMixerGroupValue(ExposedParameterType parameterType, AudioMixer mixer, Type mixerGroupClass, string sourceTrackName, AudioMixerGroup to)
+        /// <summary>
+        /// Gets the volume a mixer group starts with, from the mixer's start snapshot. AudioMixer.GetFloat doesn't follow
+        /// authored changes in Edit Mode.
+        /// </summary>
+        public static bool TryGetAuthoredVolume(AudioMixerGroup mixerGroup, out float decibel)
         {
-            MethodName setterMethod = default;
-            string getterParaName = null;
-            var snapshot = mixer.FindSnapshot(DefaultSnapshot);
-
-            switch (parameterType)
+            decibel = default;
+            if (!TryGetStartSnapshot(mixerGroup.audioMixer, out AudioMixerSnapshot snapshot))
             {
-                case ExposedParameterType.Volume:
-                    setterMethod = MethodName.SetValueForVolume;
-                    getterParaName = sourceTrackName;
-                    break;
-                case ExposedParameterType.Pitch:
-                    setterMethod = MethodName.SetValueForPitch;
-                    getterParaName = sourceTrackName + BroName.PitchParaNameSuffix;
-                    break;
-                case ExposedParameterType.EffectSend:
-                    UnityEngine.Debug.LogError("This method can only be used with mixerGroup only");
-                    return;
+                return false;
             }
+            decibel = (float)ExecuteMethod(MethodName.GetValueForVolume.ToString(), new object[] { mixerGroup.audioMixer, snapshot }, new ClassReflectionHelper().MixerGroupClass, mixerGroup);
+            return true;
+        }
 
-            // Don't read the value through the mixer group's reflected getter: it always returns 0f.
-
-            if (mixer.SafeGetFloat(getterParaName, out float value))
+        /// <summary>
+        /// Sets the volume a mixer group starts with, in the mixer's start snapshot. Play Mode uses it once the mixer is
+        /// saved and reimported.
+        /// </summary>
+        public static bool TrySetAuthoredVolume(AudioMixerGroup mixerGroup, float decibel)
+        {
+            if (!TryGetStartSnapshot(mixerGroup.audioMixer, out AudioMixerSnapshot snapshot))
             {
-                ExecuteMethod(setterMethod.ToString(), new object[] { mixer, snapshot, value }, mixerGroupClass, to);
+                return false;
             }
+            ExecuteMethod(MethodName.SetValueForVolume.ToString(), new object[] { mixerGroup.audioMixer, snapshot, decibel }, new ClassReflectionHelper().MixerGroupClass, mixerGroup);
+            EditorUtility.SetDirty(mixerGroup.audioMixer);
+            return true;
+        }
+
+        /// <summary>
+        /// Not looked up by <see cref="DefaultSnapshot"/>: the user can rename it or start from another. Passing the mixer's
+        /// volume methods a null snapshot crashes the Editor.
+        /// </summary>
+        private static bool TryGetStartSnapshot(AudioMixer mixer, out AudioMixerSnapshot snapshot)
+        {
+            snapshot = new SerializedObject(mixer).FindProperty(StartSnapshotProperty)?.objectReferenceValue as AudioMixerSnapshot;
+            return snapshot;
         }
 
         private static object CopySendEffect(AudioMixerGroup sourceGroup, AudioMixerGroup targetGroup, ClassReflectionHelper reflection)
