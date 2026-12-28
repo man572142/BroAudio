@@ -348,7 +348,7 @@ namespace Ami.BroAudio.Runtime
                 Clip = needNewClip ? null : _clip,
                 TrackEffect = CurrentActiveTrackEffects,
                 TrackVolume = _trackVolume.Target,
-                Pitch = TargetPitch ?? AudioConstant.DefaultPitch,
+                Pitch = TargetPitch,
             };
 
             if (_trackVolume.IsFading)
@@ -395,7 +395,10 @@ namespace Ami.BroAudio.Runtime
             {
                 _trackVolume.Complete(handover.TrackVolume);
             }
-            this.SetPitch(handover.Pitch);
+            if (handover.Pitch.HasValue)
+            {
+                this.SetPitch(handover.Pitch.Value);
+            }
             PlayInternal();
 #if !UNITY_WEBGL
             SetTrackEffect(handover.TrackEffect, SetEffectMode.Override);
