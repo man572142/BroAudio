@@ -56,7 +56,7 @@ namespace Ami.BroAudio.Tests
             yield return WaitForPlaybackStart(player);
 
             AudioPlayer instance = InstanceOf(player);
-            string held = HeldGenericTrack(instance);
+            string held = HeldGenericTrackName(instance);
             AssertLevels(startState, levelsBefore[held], $"{held}, before the sound started,");
             float sourceVolume = instance.GetComponent<AudioSource>().volume;
             if (startState == IdleTrackState.Silent)
@@ -79,7 +79,7 @@ namespace Ami.BroAudio.Tests
             yield return WaitForPlaybackStart(player);
 
             AudioPlayer instance = InstanceOf(player);
-            string trackName = HeldGenericTrack(instance);
+            string trackName = HeldGenericTrackName(instance);
             player.SetVolume(AudioConstant.MaxVolume, 0f);
             yield return WaitFrames(1);
             Assert.AreEqual(AudioConstant.MaxDecibelVolume, ReadDb(mixer, trackName), DecibelTolerance,
@@ -168,10 +168,10 @@ namespace Ami.BroAudio.Tests
             => Assert.IsTrue(IsAt(state, levels), $"{subject} should rest {state}, but is at {levels.dry} dB with its send at {levels.send} dB.");
 
         /// <summary>
-        /// The generic track the player's AudioSource is routed to. Read off the concrete player rather than
+        /// The name of the generic track the player's AudioSource is routed to. Read off the concrete player rather than
         /// the public AudioSource proxy, which logs an error once the handle has been recycled.
         /// </summary>
-        private static string HeldGenericTrack(AudioPlayer player)
+        private static string HeldGenericTrackName(AudioPlayer player)
         {
             Assert.IsTrue(player, "Precondition: the handle should resolve to a live player.");
             AudioMixerGroup track = player.GetComponent<AudioSource>().outputAudioMixerGroup;

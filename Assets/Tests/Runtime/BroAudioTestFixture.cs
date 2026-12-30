@@ -537,8 +537,7 @@ namespace Ami.BroAudio.Tests
             if (track)
             {
                 string channel = InstanceOf(player).IsUsingTrackEffect ? track.name + BroName.EffectParaNameSuffix : track.name;
-                Assert.IsTrue(track.audioMixer.GetFloat(channel, out float db), $"{channel} should be an exposed mixer parameter.");
-                level *= Mathf.Pow(10f, db / 20f);
+                level *= Mathf.Pow(10f, ReadDb(track.audioMixer, channel) / 20f);
             }
             return level;
         }
