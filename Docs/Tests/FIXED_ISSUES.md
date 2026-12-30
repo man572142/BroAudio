@@ -15,7 +15,7 @@ never reuses it; numbers up to 73 are retired.
 | 53 | Easing | A fade's last frame could stop short of its target, or write NaN to the mixer | pending |
 | 60 | Playback / Validation | Playing on a null or destroyed follow target threw a raw NullReferenceException | pending |
 | 69 | Editor / Core data | A corrupted legacy core-data file threw out of user-data generation | pending |
-| 74 | Volume / Mixer | From Unity 6.6, a sound's attack could be swallowed when its pooled mixer track changed level as it started | pending |
+| 74 | Volume / Mixer | On newer Unity patches, a sound's attack could be swallowed when its pooled mixer track changed level as it started | pending |
 | 75 | Editor / Compatibility | BroAudio's editor code did not compile on Unity 2020.3, the declared minimum version (issue reporter) | pending |
 | 76 | Editor / Mixer | Adding a mixer track crashed the Editor when the mixer's snapshot had been renamed | pending |
 | 77 | Playback / Handover | The cross-fade between Chained clips and between seamless loops could dip or swell | pending |
@@ -81,21 +81,21 @@ generation stopped.
 **How it's fixed:** A parse error logs a warning and returns false, so generation falls back to the default
 output path.
 
-## 74. Sharp attacks were swallowed on Unity 6.6
+## 74. Sharp attacks were swallowed on newer Unity patches
 
 **What was wrong:** BroAudio set each sound's level on the pooled mixer track it borrowed, in the same frame the
-sound started. From Unity 6.6 the mixer fades a track's level in over a few milliseconds instead of jumping, so
-the first milliseconds of the sound were lost. Sounds with an effect turned on lost them on every Unity version,
-because the mixer has always faded effect sends in.
+sound started. From Unity 6000.0.84f1, 6000.3.25f1, 6000.6.2f1 and 6000.7.0b1 on, the mixer fades a track's level
+in over a few milliseconds instead of jumping, so the first milliseconds of the sound were lost. Sounds with an
+effect turned on lost them on every Unity version, because the mixer has always faded effect sends in.
 
 **How it's fixed:** A sound no longer changes its track as it starts. Idle tracks wait in every position a sound
 can start from: at full level, silent for a fade-in, or routed through the effects. Each sound takes one that is
 already where it needs it, and its starting volume goes on the AudioSource, which applies at once. The track then
 does every later volume change, as before.
 
-**Still limited:** a sound boosted above 100% reaches its boost over a few milliseconds on Unity 6.6. When more
+**Still limited:** a sound boosted above 100% reaches its boost over a few milliseconds on those versions. When more
 than a dozen sounds of the same kind start at the same moment, the extra ones can lose some of their attack on
-Unity 6.6, or start slightly loud on earlier versions.
+those versions, or start slightly loud on the others.
 
 ## 75. The editor code did not compile on Unity 2020.3
 

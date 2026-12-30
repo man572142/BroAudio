@@ -98,7 +98,7 @@ Volume composes at two levels: a linear product inside each player, and master v
 ### Idle tracks rest where sounds start
 
 - **Behavior**: `AudioTrackObjectPool` keeps one queue per `IdleTrackState` (dominator tracks have no send, so no `EffectRouted`) and keeps them equally full: a returned track rests in the scarcest state, and a state that falls behind is restocked from the fullest one as it is borrowed from. A borrower takes the longest-rested track of its state, so it changes no mixer level at its onset.
-- **Limit**: a burst in one state larger than its queue borrows tracks that are still moving there: from Unity 6.6 the extra sounds can lose part of their attack, and on earlier versions a dry one that takes an effect-routed track starts slightly loud while the send closes.
+- **Limit**: a burst in one state larger than its queue borrows tracks that are still moving there: where group volumes ramp the extra sounds can lose part of their attack, and where they jump a dry one that takes an effect-routed track starts slightly loud while the send closes.
 - **Authored level**: a sound started before the mixer accepts `SetFloat` plays on its track as authored, so the mixer asset authors its tracks in the states a new pool assigns them. `SoundManager.Start` (`RestIdleTracks`) sets them whatever the asset says.
 - **Observable**: sequential plays past the pool size get reused groups, never null or a warning. Before a play, the track it is about to take already reads its state's levels on `<Track>` and `<Track>_Effect`. The authored level is what `GetFloat` reads outside Play Mode. The onset itself needs the listener's mix (`OnAudioFilterRead`).
 

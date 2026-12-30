@@ -25,7 +25,7 @@ namespace Ami.BroAudio.Tests
         private const float ImpactSeconds = 0.01f;
         private const float ClipSeconds = 0.2f;
         private const float ImpactFrequency = 1000f;
-        /// <summary>Below the level where Unity 6.6's routed path compresses peaks, which isn't onset loss.</summary>
+        /// <summary>Below the level where the routed path can compress peaks, which isn't onset loss.</summary>
         private const float ToneAmplitude = 0.3f;
         private const int PlayCount = 8;
 
