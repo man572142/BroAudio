@@ -168,9 +168,9 @@ jobs:
         if: matrix.audio
         run: |
           version=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '[:cntrl:]')
-          # -linux-il2cpp-3 mirrors the tag unity-test-runner resolves for this project; the
-          # trailing -3 is game-ci's image revision and moves independently of the Unity version.
-          echo "base=unityci/editor:ubuntu-${version}-linux-il2cpp-3" >> "$GITHUB_OUTPUT"
+          # -linux-il2cpp-4 mirrors the tag unity-test-runner resolves for this project; the
+          # trailing -4 is game-ci's image revision and moves independently of the Unity version.
+          echo "base=unityci/editor:ubuntu-${version}-linux-il2cpp-4" >> "$GITHUB_OUTPUT"
           # The trailing -2 is our Dockerfile's revision, and it is load-bearing: the build step below
           # skips the build whenever the tag already exists in the registry, so an edit to
           # .github/docker/Dockerfile only ever reaches CI under a tag nobody has published yet. Bump it
