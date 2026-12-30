@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Ami.BroAudio.Data;
 using Ami.BroAudio.Runtime;
 using Ami.Extension;
@@ -176,6 +177,45 @@ namespace Ami.BroAudio.Tests
             AudioSource source = InstanceOf(player).GetComponent<AudioSource>();
             Assert.AreEqual(AudioConstant.HighestPriority, source.priority,
                 "A BGM player must always play at HighestPriority, overriding whatever the entity itself authored.");
+        }
+
+        /// <summary>
+        /// A looping sound is scheduled ahead and starts on the audio thread, so an override that waits for the frame
+        /// noticing the start lets the first beat through to the reverb zones.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AsBGM_OnALoopingSound_IsSetUpBeforeEachIterationCanStart()
+        {
+            yield return RequireRealtimeAudioClock();
+
+            // Neither HighestPriority nor DefaultPriority, so only the BGM override can produce the asserted value.
+            const int EntityOwnPriority = 200;
+            const float ClipSeconds = 0.5f;
+            AudioEntity entity = NewEntity("LoopingBgm", BroAudioType.Music, NewClip(ClipSeconds));
+            TestAudioLibrary.SetPrivateField(entity, nameof(AudioEntity.Loop), true);
+            TestAudioLibrary.SetPrivateField(entity, nameof(AudioEntity.Priority), EntityOwnPriority);
+
+            BroAudio.Play(IdOf(entity)).AsBGM();
+
+            // Past the second seam: only the third iteration is scheduled by a player that was itself handed over.
+            HashSet<AudioSource> heardSources = new HashSet<AudioSource>();
+            double endDspTime = AudioSettings.dspTime + (ClipSeconds * 3f);
+            while (AudioSettings.dspTime < endDspTime)
+            {
+                yield return null;
+                foreach (AudioPlayer player in CurrentAudioPlayers())
+                {
+                    // A scheduled source reports isPlaying before it is heard.
+                    AudioSource source = player.GetComponent<AudioSource>();
+                    if (source.isPlaying)
+                    {
+                        heardSources.Add(source);
+                        Assert.AreEqual(0f, source.reverbZoneMix, FloatTolerance, "A BGM should be kept out of reverb zones.");
+                        Assert.AreEqual(AudioConstant.HighestPriority, source.priority, "A BGM should have the highest priority.");
+                    }
+                }
+            }
+            Assert.Greater(heardSources.Count, 1, "Precondition: the loop should have handed over to another player.");
         }
         #endregion
     }

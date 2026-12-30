@@ -19,6 +19,7 @@ never reuses it; numbers up to 73 are retired.
 | 75 | Editor / Compatibility | BroAudio's editor code did not compile on Unity 2020.3, the declared minimum version (issue reporter) | pending |
 | 76 | Editor / Mixer | Adding a mixer track crashed the Editor when the mixer's snapshot had been renamed | pending |
 | 77 | Playback / Handover | The cross-fade between Chained clips and between seamless loops could dip or swell | pending |
+| 78 | Playback / BGM | The first beat of a looping BGM reached the AudioReverbZones, and so did every loop after the first | pending |
 
 ---
 
@@ -125,3 +126,13 @@ end before its fade-out did, with a small click.
 
 **How it's fixed:** A fade that begins a little late now starts at the level it should have reached by then on the
 audio clock. It still ends on time, and the two stay in step.
+
+## 78. A looping BGM could be heard through reverb zones
+
+**What was wrong:** BGM is meant to ignore Unity's AudioReverbZones and to play at the highest priority. A looping
+sound is scheduled a moment ahead, but these two settings were applied only on the frame that noticed it had started,
+so the first beat still went to the reverb zone around the listener. Every loop after the first never got them at all,
+because the next player is prepared before it learns that it is playing BGM.
+
+**How it's fixed:** Both settings are now applied before the sound is scheduled, and each loop tells the next one that
+it is BGM.
