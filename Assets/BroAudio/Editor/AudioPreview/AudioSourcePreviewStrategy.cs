@@ -394,7 +394,7 @@ namespace Ami.BroAudio.Editor
                 SerializedObject serializedMixer = new SerializedObject(mixer);
                 serializedMixer.Update();
                 serializedMixer.FindProperty(MixerSuspendFieldName).boolValue = enable;
-                serializedMixer.ApplyModifiedProperties();
+                serializedMixer.ApplyModifiedPropertiesWithoutUndo();
             }
         }
         

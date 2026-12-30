@@ -19,8 +19,6 @@ public static class BroUpdater
     private static Version AssetBasedSoundIDFirstReleasedVersion => new Version(3,1,0);
     private static Version MixerAutoSuspendOffFirstReleasedVersion => new Version(3,3,1);
 
-    private const string MixerEnableSuspendProperty = "m_EnableSuspend";
-
 #pragma warning disable CS0618 // Type or member is obsolete
     public static void Process(AudioMixer mixer, BroAudioData coreData)
 #pragma warning restore CS0618 // Type or member is obsolete
@@ -171,15 +169,7 @@ public static class BroUpdater
             return;
         }
 
-        var serializedMixer = new SerializedObject(mixer);
-        SerializedProperty enableSuspend = serializedMixer.FindProperty(MixerEnableSuspendProperty);
-        if (enableSuspend == null || !enableSuspend.boolValue)
-        {
-            return;
-        }
-
-        enableSuspend.boolValue = false;
-        serializedMixer.ApplyModifiedPropertiesWithoutUndo();
+        mixer.SetAutoSuspend(false);
         AssetDatabase.SaveAssetIfDirty(mixer);
     }
 

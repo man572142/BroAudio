@@ -24,8 +24,8 @@ namespace Ami.BroAudio.Runtime
         {
             _mixer = mixer;
             _isDominator = isDominator;
-            // Dominator tracks have no effect send.
-            _idleTracks = new Queue<AudioMixerGroup>[isDominator ? (int)IdleTrackState.EffectRouted : (int)IdleTrackState.EffectRouted + 1];
+            IdleTrackState lastState = isDominator ? IdleTrackState.Silent : IdleTrackState.EffectRouted;
+            _idleTracks = new Queue<AudioMixerGroup>[(int)lastState + 1];
             for (int i = 0; i < _idleTracks.Length; i++)
             {
                 _idleTracks[i] = new Queue<AudioMixerGroup>();

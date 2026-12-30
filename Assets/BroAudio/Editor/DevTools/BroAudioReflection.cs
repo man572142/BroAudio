@@ -26,7 +26,6 @@ namespace Ami.Extension.Reflection
             GetValueForVolume,
             GetValueForPitch,
             SetValueForVolume,
-            SetValueForPitch,
         }
 
         public const string DefaultSnapshot = "Snapshot";
