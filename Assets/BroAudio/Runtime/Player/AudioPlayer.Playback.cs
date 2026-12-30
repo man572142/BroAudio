@@ -114,7 +114,14 @@ namespace Ami.BroAudio.Runtime
                 SetInitialPitch(_pref.Entity, audioTypePref);
                 SetSpatial(_pref);
             }
-            
+
+            // Must precede scheduling: a scheduled source starts on the audio thread, before any frame notices.
+            if (isMusicPlayer || _pref.IsHandoverFromBGM)
+            {
+                AudioSource.reverbZoneMix = 0f;
+                AudioSource.priority = AudioConstant.HighestPriority;
+            }
+
             bool clipVolumeReady = !isMusicPlayer || !musicPlayer.NeedTransition;
             if (clipVolumeReady)
             {
@@ -143,8 +150,6 @@ namespace Ami.BroAudio.Runtime
 
             if (isMusicPlayer)
             {
-                AudioSource.reverbZoneMix = 0f;
-                AudioSource.priority = AudioConstant.HighestPriority;
                 musicPlayer.DoTransition(ref _pref);
                 if (!clipVolumeReady)
                 {
@@ -354,6 +359,7 @@ namespace Ami.BroAudio.Runtime
             // Reset to 0 so the receiver derives the end from its own resolved pitch, avoiding both
             // mid-fade bake mismatch and per-iteration pitch randomization disagreement.
             newPref.ScheduledEndTime = 0;
+            newPref.IsHandoverFromBGM |= IsBGM;
 
             var handover = new PlaybackHandoverData()
             {
