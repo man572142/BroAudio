@@ -9,7 +9,7 @@ namespace Ami.BroAudio.Runtime
     /// <summary>
     /// Lends out mixer tracks, and owns their levels while they're idle.
     /// <para>
-    /// A mixer level takes one DSP buffer to move: sends on every Unity version, group volumes from Unity 6.6. A track
+    /// A mixer level takes one DSP buffer to move: sends on every Unity version, group volumes in newer patches. A track
     /// moved as its sound starts would swallow the sound's attack, or leak it ahead of a fade-in. So idle tracks rest
     /// in every state a sound can start from, in equal numbers, and each sound takes one that is already there.
     /// </para>
