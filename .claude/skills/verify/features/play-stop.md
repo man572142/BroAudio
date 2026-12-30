@@ -45,14 +45,19 @@ Preconditions:
 - **Stop by type.** Play `BGM` (Music) and `Beach` (Ambience). Run
   `bro.sh eval 'Ami.BroAudio.BroAudio.Stop(Ami.BroAudio.BroAudioType.Music); return "ok";'`. After ≥1 s,
   `voices` shows only the Beach clip.
-- **SoundSource.** Create the object with `unity cmd create_gameobject` and `unity cmd add_component`
-  (type `Ami.BroAudio.SoundSource`). Then set `_sound._entity` and `_playOnEnable` with
-  `unity cmd set_serialized_field`, toggle the object with `unity cmd set_active`, and check `voices`.
+- **SoundSource.** The CLI's scene commands fail in Play Mode, so set the object up in Edit Mode. Create it
+  with `unity cmd gameobject create`, turn it off with `unity cmd gameobject set_active`, and add the
+  component with `unity cmd component add` (type `Ami.BroAudio.SoundSource`). Then set `_sound._entity` and
+  `_playOnEnable` with `unity cmd component set_field`. After `bro.sh play`, run
+  `bro.sh eval 'foreach(var s in UnityEngine.Object.FindObjectsByType<Ami.BroAudio.SoundSource>(UnityEngine.FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None)) s.gameObject.SetActive(true); return "on";'`
+  and check `voices`. Delete the object with `unity cmd gameobject delete` after `bro.sh stop`.
 - **Proof.** Keep `$VERIFY_OUT/transcript.md` with the before/after `voices` readings, and finish with
   `bro.sh log 20` showing no new `[BroAudio]` error.
 
 ## Gotchas
 
+- Git Bash rewrites an argument that starts with `/` into a Windows path, so pass a hierarchy path to
+  `--target` without the leading slash.
 - `BGM` loops by player handover, so its voice moves between `Track1` and `Track2` and `t` jumps back at the
   loop point. Compare readings close together, or follow the sound by `SoundID`.
 - Short SFX (`Explosion`, `Shoot`) can finish between two `eval` calls, so use `BGM` or an Ambience loop

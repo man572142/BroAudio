@@ -29,7 +29,7 @@ Every step goes through `.claude/skills/verify/bro.sh` (run from the repo root, 
 .claude/skills/verify/bro.sh launch
 ```
 
-It's ready when the script prints `ready`: the Editor row in `unity status` reads `ready` and `editor_status`
+It's ready when the script prints `ready`: the Editor row in `unity status` reads `ready` and `editor status`
 reports `"status": "ready"`. A cold open of this project imports and compiles before that happens, which takes
 minutes, so `launch` waits up to 10 min. Launching opens the GUI Editor; Unity won't let a second Editor open
 the same project.
@@ -37,7 +37,7 @@ the same project.
 **Isolation: there is only one instance.** Unity locks the project to one Editor, and every `unity cmd` from
 every agent hits that same Editor. If `launch` prints `attached:`, the Editor belongs to the user. Driving it
 enters Play Mode in their session, so tell them before you start. Never run two verification drives (or a
-drive alongside `run_tests` / `recompile`) at once; results interleave. Subagents can write code, but only one
+drive alongside `test run` / `script recompile`) at once; results interleave. Subagents can write code, but only one
 session drives the Editor.
 
 ## Doctor
@@ -49,8 +49,10 @@ session drives the Editor.
 The instance is worth driving when: the row's project path is this repo, `compilationFailed` is `false`, and
 the eval line prints `BroAudio asm loaded`. `SoundManager live: True` only appears in Play Mode. If eval
 reports a compile error naming a BroAudio type, the scripts are broken: fix that before you drive anything.
-After you edit code, run `unity cmd recompile` and poll `unity cmd recompile_status` until it says
-`"completed"`. Waiting only for `"compiling"` to disappear isn't enough, because `"triggered"` comes first.
+After you edit code, run `unity cmd script recompile` and poll `unity cmd script recompile_status` until
+it says `"completed"` or `"up_to_date"`. Waiting only for `"compiling"` to disappear isn't enough, because
+`"triggered"` comes first. `script recompile` fails while scripts have compile errors, so don't retry it in a
+loop: `script recompile_status` then says `"failed": true` and lists them.
 Do this before `play`, or you'll be driving stale assemblies.
 
 ## Drive
@@ -81,13 +83,14 @@ How eval behaves:
   later. Fades run on capped `Time.deltaTime`, so allow ≥1 s of slack before asserting a fade finished.
 - `BroAudio.*` play verbs throw outside Play Mode (`SoundManager.Instance`). Run `play` first.
 - The first `eval` after a domain reload takes far longer than the rest (Roslyn warm-up). Run
-  `unity cmd eval --code 'return 1;' --timeout 120` once after `play`, before any recorded step.
-- Eval rejects `using` directives, so write every name fully qualified. The chaining API is made of
-  extension methods, and those don't resolve without a `using`. Call them as statics instead:
-  `Ami.BroAudio.BroAudioChainingMethod.AsBGM(p)`. Calling `p.AsDominator()` on the instance binds to the
-  `internal` interface member and fails with "inaccessible due to its protection level".
-- When an eval fails to compile, `bro.sh` output has no `"result"` line, only `"message": "Compilation
-  Failed …"`. Read the message; don't take the missing result to mean nothing happened.
+  `unity cmd script eval --code 'return 1;' --timeout 120` once after `play`, before any recorded step.
+- The chaining API is made of extension methods, and those only resolve with `using Ami.BroAudio;` at the
+  start of the code. Without it, `p.AsDominator()` binds to the `internal` interface member and fails with
+  "inaccessible due to its protection level". Fully qualified static calls work too:
+  `Ami.BroAudio.BroAudioChainingMethod.AsBGM(p)`.
+- A successful eval prints the bare value as JSON, for example `"ok"`. One that doesn't compile or throws
+  prints `"success": false` with the reason in `"message"`. An eval that throws has already run the lines
+  before the throw.
 
 Feature-specific recipes live in [features/README.md](features/README.md). Read the feature file before
 driving it, and drive **every** entry point it lists, not only the convenient one.
@@ -114,9 +117,10 @@ What counts as proof:
   console (`bro.sh log`) should show no new `[BroAudio]` errors or exceptions caused by the drive.
 - You can't hear the audio, so prove it audibly happened with `voices`: `isPlaying`, the clip, `time`
   advancing between two reads, a non-zero volume, and a group that isn't at -80 dB (`mixer TrackN`).
-- Editor windows (Library Manager etc.) don't show in `capture_game_view`. To prove one, open it with
-  `unity cmd menu`, take a desktop screenshot (computer-use), and check the asset change it should make with
-  an `eval` that reads the asset.
+- Editor windows (Library Manager etc.) don't show in `capture game_view`. To prove one, open it with
+  `unity cmd editor invoke_menu --path <menu path>`, capture it with `unity cmd capture editor_window
+  --window <title or type name> --output-path <png>`, look at the image, and check the asset change it should
+  make with an `eval` that reads the asset.
 - Don't use mocks. Everything here runs against the real `SoundManager` and `BroAudioMixer`.
 
 ## Cleanup
