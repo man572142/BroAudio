@@ -16,6 +16,10 @@ namespace Ami.BroAudio.Runtime
         public string SequenceId { get; private set; }
         public double ScheduledStartTime { get; set; }
         public double ScheduledEndTime { get; set; }
+        /// <summary>
+        /// Tells the next player that it plays BGM: it is scheduled before the seam, where it receives the decorators.
+        /// </summary>
+        public bool IsHandoverFromBGM { get; set; }
 
         public PlaybackStage ChainedModeStage
         {
@@ -57,6 +61,7 @@ namespace Ami.BroAudio.Runtime
             SequenceId = null;
             ScheduledStartTime = 0;
             ScheduledEndTime = 0;
+            IsHandoverFromBGM = false;
             _position = Utility.GloballyPlayedPosition;
             _followTarget = null;
             _contextValue = GetContextValue(entity);

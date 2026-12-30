@@ -280,6 +280,7 @@ namespace Ami.BroAudio.Tests
             {
                 public const string LoadedEntityLastPlayedTime = "_loadedEntityLastPlayedTime";
                 public const string LocalizedRuntime = "_localizedRuntime";
+                public const string AudioTrackPool = "_audioTrackPool";
             }
 
             /// <summary>Resolves a private instance field lazily, at first use. See <see cref="Method"/>.</summary>

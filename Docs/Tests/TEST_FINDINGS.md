@@ -34,7 +34,6 @@ everything that pins #14, in either suite. `FindingCoverageTests` holds this fil
 | 43 | Decorators / Dominator | `QuietOthers` with a zero fade time is overwritten by `SwitchMainTrackMode`, so nothing ducks | Open, characterized |
 | 44 | Decorators / Dominator | A looping dominator's incoming player takes a generic track at the first seam, so it ducks itself | Open, characterized |
 | 48 | Teardown | `BroAudio.SetEffect` is not `Manager?.`-gated like the other release verbs, so it throws once the manager is gone | Open, characterized |
-| 51 | Volume / Master | A zero-fade `SetVolume` cannot cancel an in-flight master fade, so the old ramp keeps writing | Open, not pinned |
 | 55 | Pitch | A per-type pitch **replaces** the entity's authored pitch instead of scaling it | Open, characterized |
 | 57 | Volume / Fade | A timed per-type `SetVolume` ramps live players but stores the target instantly, so a sound started mid-fade begins at the end value | Open, characterized |
 | 58 | Looping / Stop | `Stop` with a fade on a looping sound goes silent at the current iteration's end, while the handle stays active for the rest of the fade | Open, characterized |
@@ -267,22 +266,6 @@ returns a waitable, not a player.
 Status: Open, characterized. Pinned by
 `TeardownTests.SetEffect_OnBroAudioFacade_WithManagerDestroyed_ThrowsBroAudioException`; moving it onto
 `Manager?.` turns that test red.
-
-## 51. A zero-fade `SetVolume` cannot cancel an in-flight master fade
-
-**Where:** `SoundManager.SetMasterVolume`
-
-Only the timed branch calls `RestartCoroutine`, which is what stops the previous ramp. A zero-fade
-`SetVolume(vol, 0f)` writes Master once and leaves a running fade alive to overwrite it next frame. The
-early return when the target equals the current value also skips cancellation. Both bite when paused: a
-master fade started at `Time.timeScale == 0` under `AudioMixerUpdateMode.Normal` rewrites its start value
-every frame, so a `SetVolume(thatValue, 0f)` early-returns and the fade resumes on unpause. The WebGL branch
-has the same shape. A fix would stop `_masterVolumeCoroutine` on both the zero-fade branch and the early
-return.
-
-Status: Open, characterized. Not pinned: no test asserts the failed cancellation;
-`BroAudioTestFixture.DrainMasterVolumeFade` drains any master fade in teardown so the suite does not depend
-on it.
 
 ## 55. A per-type pitch replaces the entity's authored pitch instead of scaling it
 

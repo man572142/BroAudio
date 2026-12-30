@@ -49,9 +49,10 @@ namespace Ami.BroAudio.Runtime
             RestartCoroutine(FadeLoop());
         }
 
-        public void Fade<T>(float fadeTime, Ease ease, Action<T> onUpdate, T state)
+        /// <param name="elapsedTime">How late the fade begins. It starts at the level it should have reached by now, and still ends on time.</param>
+        public void Fade<T>(float fadeTime, Ease ease, Action<T> onUpdate, T state, float elapsedTime = 0f)
         {
-            BeginFade(fadeTime, ease);
+            BeginFade(fadeTime, ease, elapsedTime);
             RestartCoroutine(FadeLoop(onUpdate, state));
         }
 
@@ -72,9 +73,9 @@ namespace Ami.BroAudio.Runtime
             }
         }
 
-        private void BeginFade(float fadeTime, Ease ease)
+        private void BeginFade(float fadeTime, Ease ease, float elapsedTime = 0f)
         {
-            _elapsedTime = 0f;
+            _elapsedTime = elapsedTime;
             _fadeTime = fadeTime;
             _ease = ease;
         }

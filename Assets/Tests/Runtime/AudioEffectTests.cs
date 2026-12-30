@@ -420,6 +420,39 @@ namespace Ami.BroAudio.Tests
             }, "GetOutputData to hand back the playing source's non-silent signal", DefaultPlaybackWaitSeconds);
         }
 
+        /// <summary>
+        /// Unity reads the output after AudioSource.volume. How much of a player's volume sits there is BroAudio's
+        /// business, so it mustn't show in the reading.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator GetOutputData_OfAQuietClip_ReadsTheClipsOwnLevel()
+        {
+            yield return RequireRealtimeAudioClock();
+
+            const float SettleSeconds = 0.3f;
+            const float RelativeTolerance = 0.05f;
+            float[] peaks = new float[2];
+            float[] clipVolumes = { AudioConstant.FullVolume, 0.25f };
+            for (int i = 0; i < peaks.Length; i++)
+            {
+                AudioEntity entity = NewEntity("OutputLevelSfx" + i, BroAudioType.SFX, NewClip(3f));
+                entity.Clips[0].Volume = clipVolumes[i];
+                IAudioPlayer player = BroAudio.Play(IdOf(entity));
+                yield return WaitForPlaybackStart(player);
+                // The first read only starts Unity's recording of the source.
+                float[] samples = new float[1024];
+                player.GetOutputData(samples, 0);
+                yield return new WaitForSecondsRealtime(SettleSeconds);
+                player.GetOutputData(samples, 0);
+                peaks[i] = Mathf.Max(Mathf.Max(samples), -Mathf.Min(samples));
+                Assert.Greater(peaks[i], 0f, "Precondition: the playing source should have an output.");
+                player.Stop(0f);
+            }
+
+            Assert.AreEqual(peaks[0], peaks[1], peaks[0] * RelativeTolerance,
+                $"The same clip should read the same at clip volume {clipVolumes[0]} and {clipVolumes[1]}.");
+        }
+
         [UnityTest]
         public IEnumerator SetEffect_LowPass_WritesFrequencyToMixerAndRoutesFuturePlayersThroughEffectSend()
         {

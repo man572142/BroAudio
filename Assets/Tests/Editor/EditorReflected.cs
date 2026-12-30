@@ -42,6 +42,15 @@ namespace Ami.BroAudio.Editor.Tests
             public const string BuildGitHubIssueURL = "BuildGitHubIssueURL";
         }
 
+        /// <summary>Names on the global-namespace <c>BroUpdater</c>.</summary>
+        public static class BroUpdater
+        {
+            public const string PlaybackGroupFirstReleasedVersion = "PlaybackGroupFirstReleasedVersion";
+            public const string AssetBasedSoundIDFirstReleasedVersion = "AssetBasedSoundIDFirstReleasedVersion";
+            public const string AddPlaybackGroupDrawedProperty = "AddPlaybackGroupDrawedProperty";
+            public const string CreateGlobalPlaybackGroup = "CreateGlobalPlaybackGroup";
+        }
+
         /// <summary>Resolves a type by full name from the given assembly (for internal types).</summary>
         public static Type ResolveType(Assembly assembly, string fullName)
         {
@@ -64,6 +73,18 @@ namespace Ami.BroAudio.Editor.Tests
                     "Renamed or moved? Update EditorReflected and its caller.");
             }
             return method;
+        }
+
+        /// <summary>Reads a static property of any visibility.</summary>
+        public static T StaticProperty<T>(Type type, string propertyName)
+        {
+            PropertyInfo property = type.GetProperty(propertyName, AnyStatic);
+            if (property == null)
+            {
+                throw new BroAudioException($"Reflection: static {type.Name}.{propertyName} could not be resolved. " +
+                    "Renamed or moved? Update EditorReflected and its caller.");
+            }
+            return (T)property.GetValue(null);
         }
 
         /// <summary>Resolves a non-public instance constructor by its exact parameter list.</summary>
