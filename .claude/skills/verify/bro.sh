@@ -37,37 +37,37 @@ case "${1:-}" in
       editor_row | awk -F'\t' '{print $5}' > "$STATE/.launched-pid"
       echo "launched Editor pid $(cat "$STATE/.launched-pid")"
     fi
-    wait_for 600 '"status": *"ready"' ucmd editor_status || exit 1
-    ucmd set_autotick --enable true >/dev/null
+    wait_for 600 '"status": *"ready"' ucmd editor status || exit 1
+    ucmd editor set_auto_tick --enabled true >/dev/null
     echo ready ;;
   doctor)
     row="$(editor_row)"; [ -n "$row" ] || { echo "FAIL: no Editor attached to $ROOT (run: bro.sh launch)"; exit 1; }
     echo "editor: $row"
-    ucmd editor_status
-    ucmd console_status
+    ucmd editor status
+    ucmd console status
     grep -m1 '"version"' Assets/BroAudio/package.json
-    ucmd eval --code 'return "BroAudio asm loaded: " + typeof(Ami.BroAudio.BroAudio).Assembly.GetName().Name + ", SoundManager live: " + Ami.BroAudio.Runtime.SoundManager.HasInstance;' ;;
+    ucmd script eval --code 'return "BroAudio asm loaded: " + typeof(Ami.BroAudio.BroAudio).Assembly.GetName().Name + ", SoundManager live: " + Ami.BroAudio.Runtime.SoundManager.HasInstance;' ;;
   play)
-    ucmd editor_play >/dev/null
-    wait_for 60 '"playMode": *"playing"' ucmd editor_status && echo playing ;;
+    ucmd editor.playmode start >/dev/null
+    wait_for 60 '"playMode": *"playing"' ucmd editor status && echo playing ;;
   stop)
-    ucmd editor_stop >/dev/null
-    wait_for 60 '"playMode": *"stopped"' ucmd editor_status && echo stopped ;;
+    ucmd editor.playmode stop >/dev/null
+    wait_for 60 '"playMode": *"stopped"' ucmd editor status && echo stopped ;;
   eval)   # eval '<C# body ending in return ...>'   or   eval -f file.cs
-    if [ "${2:-}" = "-f" ]; then record "eval_file $3" ucmd eval_file --file "$3"
-    else record "eval: $2" ucmd eval --code "$2"; fi ;;
+    if [ "${2:-}" = "-f" ]; then record "eval -f $3" ucmd script eval --file "$3"
+    else record "eval: $2" ucmd script eval --code "$2"; fi ;;
   voices) # every playing AudioSource: the audible end state
-    record voices ucmd eval --code 'string s=""; foreach(var a in UnityEngine.Object.FindObjectsByType<UnityEngine.AudioSource>(UnityEngine.FindObjectsSortMode.None)) if(a.isPlaying) s+=a.gameObject.name+" clip="+(a.clip?a.clip.name:"-")+" vol="+a.volume+" pitch="+a.pitch+" t="+a.time.ToString("F2")+" group="+(a.outputAudioMixerGroup?a.outputAudioMixerGroup.name:"-")+"\n"; return s==""?"(no playing voices)":s;' ;;
+    record voices ucmd script eval --code 'string s=""; foreach(var a in UnityEngine.Object.FindObjectsByType<UnityEngine.AudioSource>(UnityEngine.FindObjectsSortMode.None)) if(a.isPlaying) s+=a.gameObject.name+" clip="+(a.clip?a.clip.name:"-")+" vol="+a.volume+" pitch="+a.pitch+" t="+a.time.ToString("F2")+" group="+(a.outputAudioMixerGroup?a.outputAudioMixerGroup.name:"-")+"\n"; return s==""?"(no playing voices)":s;' ;;
   mixer)  # mixer <exposedParam>...: read BroAudioMixer exposed parameters (dB / Hz)
     shift; names="$(printf '"%s",' "$@")"
-    record "mixer $*" ucmd eval --code 'if(!Ami.BroAudio.Runtime.SoundManager.HasInstance) return "no SoundManager (enter Play Mode)"; var m=Ami.BroAudio.Runtime.SoundManager.Instance.AudioMixer; string s=""; foreach(var n in new[]{'"${names%,}"'}){ s+=n+"="+(m.GetFloat(n,out float v)?v.ToString("F2"):"<not exposed>")+"\n";} return s;' ;;
+    record "mixer $*" ucmd script eval --code 'if(!Ami.BroAudio.Runtime.SoundManager.HasInstance) return "no SoundManager (enter Play Mode)"; var m=Ami.BroAudio.Runtime.SoundManager.Instance.AudioMixer; string s=""; foreach(var n in new[]{'"${names%,}"'}){ s+=n+"="+(m.GetFloat(n,out float v)?v.ToString("F2"):"<not exposed>")+"\n";} return s;' ;;
   log)    # log [tail]: BroAudio console lines plus errors
-    record console bash -c "unity cmd console --tail ${2:-50} --result-only | grep -E '\"(level|message)\"'" ;;
+    record console bash -c "unity cmd console get --tail ${2:-50} --result-only | grep -E '\"(level|message)\"'" ;;
   cleanup)
-    ucmd editor_status 2>/dev/null | grep -q '"playMode": *"stopped"' || ucmd editor_stop >/dev/null
+    ucmd editor status 2>/dev/null | grep -q '"playMode": *"stopped"' || ucmd editor.playmode stop >/dev/null
     if [ -f "$STATE/.launched-pid" ]; then
       pid="$(cat "$STATE/.launched-pid")"
-      # `unity cmd quit` fails in Edit Mode (pipeline calls DontDestroyOnLoad); `unity close` exits without saving.
+      # Exits without saving. `unity cmd editor quit` refuses while a scene has unsaved changes.
       if editor_row | awk -F'\t' -v p="$pid" '$5==p' | grep -q .; then unity close "$WIN_ROOT" --timeout 90; fi
       rm -f "$STATE/.launched-pid"
     else

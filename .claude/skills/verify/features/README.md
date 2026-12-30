@@ -7,7 +7,7 @@ this index before you drive, then follow the matching feature file as the recipe
 ## Baseline preconditions
 
 - `bro.sh launch` printed `ready`, and `bro.sh doctor` shows this repo's path with `compilationFailed: false`.
-- No other agent is driving the Editor (no `run_tests`, `recompile` or other verify session running).
+- No other agent is driving the Editor (no `test run`, `script recompile` or other verify session running).
 - Runtime recipes start from a fresh `bro.sh play` (where it applies, stop first). Leaving Play Mode resets
   every runtime state change.
 - The demo library is present at `Assets/BroAudio/Samples/Demo/AudioAssets/Demo/`. The recipes use the
@@ -30,7 +30,7 @@ this index before you drive, then follow the matching feature file as the recipe
 
 - A runtime proof is the `transcript.md` in `$VERIFY_OUT`: the before reading, the action's return value,
   and the after reading of `voices` / `mixer`, plus `bro.sh log` showing no new `[BroAudio]` error.
-- An editor-window proof is a desktop screenshot of the window, plus an `eval` that reads back the asset it
+- An editor-window proof is a `capture editor_window` image of the window, plus an `eval` that reads back the asset it
   changed.
 - Record the feature ID and the entry point next to each artifact.
 - An entry point you couldn't reach is reported with the command you tried and the precondition that wasn't

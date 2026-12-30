@@ -20,24 +20,27 @@ entities (sounds), drags clips in, and sets each sound's type, volume, loop and 
 Preconditions:
 
 - Edit Mode (`bro.sh stop`). `git status --short Assets/BroAudio/Samples/Demo/AudioAssets` is clean.
-- Computer-use access to the Unity Editor app, for screenshots and clicks. IMGUI windows have no
-  accessibility handles that the CLI can reach.
+- Computer-use access to the Unity Editor app, for clicks. IMGUI windows have no accessibility handles that
+  the CLI can reach. Images don't need it.
 
-- **Open.** Run `unity cmd menu --path "Tools/BroAudio/Library Manager"`, then take a computer-use
-  screenshot. A window titled *Library Manager* shows the `Demo` asset and its entity list (`BGM`, `Beach`,
+- **Open.** Run `unity cmd editor invoke_menu --path "Tools/BroAudio/Library Manager"`, then
+  `unity cmd capture editor_window --window "Library Manager" --output-path "$VERIFY_OUT/library-manager.png"`,
+  and look at the image. A window titled *Library Manager* shows the `Demo` asset and its entity list (`BGM`, `Beach`,
   …).
 - **Edit an entity.** Through computer-use, select `UISound` and change its master volume. Then run
   `bro.sh eval 'return UnityEditor.AssetDatabase.LoadAssetAtPath<Ami.BroAudio.Data.AudioEntity>("Assets/BroAudio/Samples/Demo/AudioAssets/Demo/UISound.asset").MasterVolume.ToString();'`
   and `git diff --stat Assets/BroAudio/Samples/Demo/AudioAssets/Demo/UISound.asset`. Both show the new value.
 - **Plays as edited.** Run `bro.sh play` and play `UISound` through the play-stop recipe, then read its track
   with `mixer`.
-- **Proof.** The screenshot before and after the edit, the eval read-back, and the `git diff`.
+- **Proof.** The window capture before and after the edit, the eval read-back, and the `git diff`.
 - **Restore.** Run `git checkout -- Assets/BroAudio/Samples/Demo/AudioAssets`.
 
 ## Gotchas
 
-- `capture_game_view` / `screenshot` capture only the Game and Scene views, never editor windows. Use a
-  computer-use screenshot.
+- `capture game_view` and `capture scene_view` never show other editor windows. Use `capture editor_window`,
+  which needs the window to be open.
 - Assets are written when the window saves them (on losing focus or closing it), so close the window or
-  run `unity cmd save_all` before reading the asset back.
-- `unity cmd menu` needs the full menu path. Run it with no `--path` to list the valid paths.
+  run `bro.sh eval 'UnityEditor.AssetDatabase.SaveAssets(); return "saved";'` before reading the asset back.
+  Don't use `unity cmd editor save_all`: it saves scenes, not assets, and on a scene that was never saved it
+  opens a dialog that blocks the Editor.
+- `unity cmd editor invoke_menu` needs the full menu path. Run it with no `--path` to list the valid paths.

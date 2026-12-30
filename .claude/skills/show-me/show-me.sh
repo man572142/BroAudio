@@ -30,9 +30,8 @@ export UNITY_PROJECT_PATH="$(cygpath -m "$ROOT" 2>/dev/null || echo "$ROOT")"
 die() { echo "FAIL: $*" >&2; exit 1; }
 native() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 ueval() { # ueval <C#>: prints the result, fails when it doesn't compile or throws
-  local res; res="$(unity cmd eval --timeout 120 --result-only --code "$1" 2>&1)"
-  grep -q '"result"' <<< "$res" || { echo "$res" >&2; return 1; }
-  sed -n 's/^ *"result": *"\{0,1\}\(.*[^",]\)"\{0,1\},\{0,1\}$/\1/p' <<< "$res"
+  local res; res="$(unity cmd script eval --timeout 120 --result-only --code "$1")" || { echo "$res" >&2; return 1; }
+  sed 's/^"\(.*\)"$/\1/' <<< "$res"
 }
 
 warm_up() { # The first eval after a domain reload compiles for longer than the CLI waits, so spend one on nothing.
@@ -41,13 +40,19 @@ warm_up() { # The first eval after a domain reload compiles for longer than the 
 }
 
 compile() {
-  local status
-  unity cmd editor_status > /dev/null 2>&1 || die "no Editor for $ROOT: run bro.sh launch"
+  local status=""
+  unity cmd editor status > /dev/null 2>&1 || die "no Editor for $ROOT: run bro.sh launch"
   ueval 'UnityEditor.AssetDatabase.Refresh(); return "ok";' > /dev/null 2>&1 # A compile cuts this call off.
   sleep 2
-  until unity cmd recompile > /dev/null 2>&1; do sleep 1; done
   for _ in $(seq 200); do
-    status="$(unity cmd recompile_status --result-only 2>/dev/null)"
+    unity cmd script recompile > /dev/null 2>&1 && break
+    # Refused while scripts have compile errors, and fails during a domain reload. Only the first is final.
+    status="$(unity cmd script recompile_status --result-only 2>/dev/null)"
+    grep -q '"failed": *true' <<< "$status" && die "scripts don't compile: $status"
+    sleep 1
+  done
+  for _ in $(seq 200); do
+    status="$(unity cmd script recompile_status --result-only 2>/dev/null)"
     if grep -qE '"status": *"(completed|up_to_date)"' <<< "$status"; then
       grep -q '"failed": *true' <<< "$status" && die "scripts don't compile: $status"
       # Stays true from an earlier failure until the domain has reloaded.

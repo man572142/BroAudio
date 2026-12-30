@@ -35,7 +35,7 @@ Preconditions:
 
 ## Gotchas
 
-- `AsBGM` and `SetTransition` are extension methods. Call them as statics on `BroAudioChainingMethod` (see
-  SKILL.md), or eval fails to compile.
+- `AsBGM` and `SetTransition` are extension methods. Call them as statics on `BroAudioChainingMethod` or
+  start the code with `using Ami.BroAudio;` (see SKILL.md), or eval fails to compile.
 - Turning on *Always Play Music As BGM* writes the `BroRuntimeSetting` asset. Restore it with
   `git checkout -- Assets/BroAudio/Resources/BroRuntimeSetting.asset` afterwards.
