@@ -223,9 +223,9 @@ namespace Ami.BroAudio.Editor
             {
                 sb.AppendLine($"- `{reference.Owner.GetType().Name}.{reference.FieldName}` (no backing script found)");
             }
-            foreach (var (path, fieldLabels) in fieldLabelsByPath)
+            foreach (KeyValuePair<string, List<string>> pair in fieldLabelsByPath)
             {
-                AppendScriptSource(sb, path, fieldLabels);
+                AppendScriptSource(sb, pair.Key, pair.Value);
             }
             return sb.ToString();
         }

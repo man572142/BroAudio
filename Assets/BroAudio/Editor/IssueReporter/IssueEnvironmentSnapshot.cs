@@ -22,8 +22,12 @@ namespace Ami.BroAudio.Editor
             if (issueType == IssueType.Build)
             {
                 var buildTargetGroup = BuildPipeline.GetBuildTargetGroup(EditorUserBuildSettings.activeBuildTarget);
+#if UNITY_2022_3_OR_NEWER
                 var namedBuildTarget = UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(buildTargetGroup);
                 sb.AppendLine($"| Scripting Backend | {PlayerSettings.GetScriptingBackend(namedBuildTarget)} |");
+#else
+                sb.AppendLine($"| Scripting Backend | {PlayerSettings.GetScriptingBackend(buildTargetGroup)} |");
+#endif
             }
 
             sb.AppendLine($"| Install Source | {GetInstallSource()} |");

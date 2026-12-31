@@ -19,7 +19,7 @@ namespace Ami.BroAudio.Runtime
         private Fader _trackVolume = null;
 
         /// <summary>
-        /// The playback volume of an audio clip, it's determined by the clip's property settings, such as Fade In/Out.   
+        /// The playback volume of an audio clip, it's determined by the clip's property settings, such as Fade In/Out.
         /// </summary>
         private Fader _clipVolume = null;
 
@@ -30,6 +30,8 @@ namespace Ami.BroAudio.Runtime
 
         private float _mixerDecibelVolume = UnSetMixerDecibelVolume;
         private bool _isWaitingForMixerInitialization = false;
+
+        private float CurrentVolume => _clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current;
 
         /// <summary>
         /// Try get the final decibel volume that is set in the mixer.
@@ -96,11 +98,16 @@ namespace Ami.BroAudio.Runtime
 #if UNITY_WEBGL
             UpdateWebGLVolume();
 #else
-            float vol = _clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current;
-            if (!TrySetMixerDecibelVolume(vol.ToDecibel()))
+            float vol = CurrentVolume;
+            if (!TryGetMixerAndTrack(out _, out _))
             {
                 AudioSource.volume = vol.ClampNormalize();
+                return;
             }
+            // The source holds the level it started at (see TryBorrowTrack) and the track moves from there. The source
+            // only rises when the track, at its loudest, can't reach the volume by itself.
+            AudioSource.volume = Mathf.Max(AudioSource.volume, vol / AudioConstant.MaxVolume);
+            TrySetMixerDecibelVolume((vol / AudioSource.volume).ToDecibel());
 #endif
         }
 
@@ -112,7 +119,7 @@ namespace Ami.BroAudio.Runtime
 
         float IAudioPlayer.GetVolume()
         {
-            return _clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current;
+            return CurrentVolume;
         }
 
         public void SetAudioTypeVolume(float vol, float fadeTime)
@@ -134,17 +141,37 @@ namespace Ami.BroAudio.Runtime
             }
         }
 
+#if !UNITY_WEBGL
         /// <summary>
-        /// Tracks are pooled and shared across audio types, so a track returned at this player's level
-        /// gives its next borrower a blip at our volume until that player's own UpdateVolume lands.
+        /// Borrows a track that already rests where this player's sound starts, and puts the starting volume on the
+        /// source. A sound that starts silent keeps its source at full volume and leaves the whole fade to the track.
         /// </summary>
-        private void SilenceTrackBeforeReturn(AudioMixer mixer)
+        private bool TryBorrowTrack()
         {
-            mixer.SafeSetFloat(GetCurrentTrackName(), AudioConstant.MinDecibelVolume);
-            if (IsUsingTrackEffect)
+            float vol = CurrentVolume;
+            bool startsSilent = vol <= AudioConstant.MinVolume;
+            IdleTrackState startState = startsSilent ? IdleTrackState.Silent :
+                IsUsingTrackEffect ? IdleTrackState.EffectRouted : IdleTrackState.Dry;
+
+            AudioMixerGroup track = Mixer.GetTrack(TrackType, startState);
+            if (!track)
             {
-                mixer.SafeSetFloat(GetSendParaName(), AudioConstant.MinDecibelVolume);
+                return false;
             }
+            AudioTrack = track;
+            AudioSource.volume = startsSilent ? AudioConstant.FullVolume : vol.ClampNormalize();
+            return true;
+        }
+#endif
+
+        private void ReturnTrack()
+        {
+            if (!TryGetMixerAndTrack(out _, out var track))
+            {
+                return;
+            }
+            Mixer?.ReturnTrack(TrackType, track);
+            AudioTrack = null;
             _mixerDecibelVolume = UnSetMixerDecibelVolume; // this player no longer owns the value on that track
         }
 
@@ -160,7 +187,7 @@ namespace Ami.BroAudio.Runtime
         public void UpdateWebGLVolume()
         {
             float masterVolume = SoundManager.Instance.WebGLMasterVolume;
-            AudioSource.volume = AudioExtension.ClampNormalize(_clipVolume.Current * _trackVolume.Current * _audioTypeVolume.Current * masterVolume);
+            AudioSource.volume = AudioExtension.ClampNormalize(CurrentVolume * masterVolume);
         }
 #endif
     }

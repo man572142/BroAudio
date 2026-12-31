@@ -6,7 +6,8 @@ namespace Ami.BroAudio.Runtime
 {
     public interface IAudioMixerPool
     {
-        internal AudioMixerGroup GetTrack(AudioTrackType trackType);
+        /// <param name="startState">Where the borrower's sound starts, so that it doesn't move the track as it starts.</param>
+        internal AudioMixerGroup GetTrack(AudioTrackType trackType, IdleTrackState startState);
         internal void ReturnTrack(AudioTrackType trackType, AudioMixerGroup track);
         internal void ReturnPlayer(AudioPlayer player);
         
