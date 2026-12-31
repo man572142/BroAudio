@@ -7,7 +7,7 @@ namespace Ami.BroAudio.Runtime
 {
     public partial class SoundManager : MonoBehaviour
     {
-        private readonly Queue<IPlayable> _playbackQueue = new Queue<IPlayable>();
+        private readonly List<AudioPlayer> _pendingPlays = new List<AudioPlayer>();
         private AudioPlayer.HandoverPlayerFactory _scheduleHandover;
 
         #region Play
@@ -33,6 +33,12 @@ namespace Ami.BroAudio.Runtime
 
         public IAudioPlayer Play(SoundID id, Transform followTarget, float fadeIn, IPlayableValidator customValidator = null)
         {
+            if (!followTarget)
+            {
+                Debug.LogError(LogTitle + $"Cannot play {id}: the follow target is null or destroyed.");
+                return Empty.AudioPlayer;
+            }
+
             if (IsPlayable(id, customValidator, followTarget.position, out var entity, out var player))
             {
                 var pref = new PlaybackPreference(entity, followTarget).SetNextFadeIn(fadeIn);
@@ -68,7 +74,7 @@ namespace Ami.BroAudio.Runtime
             player.SetInstanceWrapper(wrapper);
             player.SetPlaybackData(id, pref);
 
-            _playbackQueue.Enqueue(player);
+            _pendingPlays.Add(player);
 
             if (Setting.AlwaysPlayMusicAsBGM && audioType == BroAudioType.Music)
             {
@@ -140,9 +146,11 @@ namespace Ami.BroAudio.Runtime
 
         private void LateUpdate()
         {
-            while (_playbackQueue.Count > 0)
+            while (_pendingPlays.Count > 0)
             {
-                _playbackQueue.Dequeue().Play();
+                var player = _pendingPlays[0];
+                _pendingPlays.RemoveAt(0);
+                player.Play();
             }
         }
         #endregion

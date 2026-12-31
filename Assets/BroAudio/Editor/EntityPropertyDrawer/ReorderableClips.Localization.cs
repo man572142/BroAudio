@@ -120,8 +120,13 @@ namespace Ami.BroAudio.Editor
         {
             _cachedTableLabels = null;
             _cachedEntryLabels = null;
-            SyncClipsWithLocales();
+            // The entity may have been edited elsewhere since the last draw.
             _entity.Update();
+            // In every other mode, the clip list is the author's.
+            if (CurrentPlayMode == MulticlipsPlayMode.Localization)
+            {
+                SyncClipsWithLocales();
+            }
         }
 
         private void UpdateLocalizationListCount()
