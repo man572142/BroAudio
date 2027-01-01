@@ -21,6 +21,56 @@ layout:
 
 # Release Notes
 
+## **Ver. 3.3.1 (**[**Github,**](https://github.com/man572142/BroAudio/releases/tag/3.3.1) [**Unity Asset Store)**](https://assetstore.unity.com/packages/tools/audio/bro-audio-257362)
+
+#### Fixes
+
+**Playback**
+
+* Sharp attacks are no longer swallowed at the start of a sound on recent Unity 6 patches, or on any Unity version when the sound has an effect enabled. (#97, reported by @deogo, with details from @claasic)
+* Looping and Chained sounds keep the entity's pitch on every loop, not just the first. (#104, by @vaibhavdevstuff)
+* Clips cross-fading in Chained and Seamless Loop playback now stay in step, which removes volume swells at the transition.
+* Looping sounds with an added filter (e.g. `AddLowPassEffect()`) no longer pile up effects and log messages at every loop.
+* Stopping a sound and playing another in the same frame no longer silences the new one.
+
+**API**
+
+* `BroAudio.SetVolume(volume)` now stops a running master fade instead of being overridden by it.
+* Fades now always end exactly on their target volume.
+* `BroAudio.Play(id, transform)` with a null or destroyed `Transform` logs an error instead of throwing.
+* Calling `Stop()`, `Pause()`, `SetVolume()` or `SetPitch()` on a player while the game is shutting down no longer throws.
+
+**Editor**
+
+* Fixed compile errors on Unity 2020.3.
+* Fixed an Editor crash when adding mixer tracks after renaming the mixer's snapshot.
+* Changing the locale no longer alters the clip lists of non-localized entities. Lists already saved in the wrong state need to be restored manually. (#99, reported by @kdserra)
+
+## **Ver. 3.3.0 (**[**Github,**](https://github.com/man572142/BroAudio/releases/tag/3.3.0) [**Unity Asset Store)**](https://assetstore.unity.com/packages/tools/audio/bro-audio-257362)
+
+#### New Features
+
+* Library Manager search: fuzzy-search entities by name or clip name. Results are grouped per asset.
+
+#### Fixes
+
+* Per-type volume: the stored volume is now always applied to a starting player, including when it is exactly 1.
+* `SetEffect(...).ForSeconds()`, `.Until()` and `.While()` no longer throw `ArgumentOutOfRangeException` when the effect's fade time is 0. This also fixes `.While()` on dominator players (`AsDominator()`).
+* `ResetAllEffect()` no longer fires its completion callback early.
+* Sample-data reads past the end of a clip are now clamped in Audio Clip Editor.
+
+## **Ver. 3.2.3 (**[**Github,**](https://github.com/man572142/BroAudio/releases/tag/3.2.3) [**Unity Asset Store)**](https://assetstore.unity.com/packages/tools/audio/bro-audio-257362)
+
+#### New Features
+
+* Issue Reporter
+
+#### Fixes
+
+* Fixed a volume glitch where a reused mixer track briefly carried over the previous sound's volume.
+* Audio Clip Editor now copies the original clip's import settings onto the edited clip, so saved edits keep the same setup instead of falling back to defaults.
+* Fixed compatibility warnings/errors on newer Unity versions.
+
 ## **Ver. 3.2.2 (**[**Github,**](https://github.com/man572142/Bro_Audio/releases/tag/3.2.2) [**Unity Asset Store)**](https://assetstore.unity.com/packages/tools/audio/bro-audio-257362)
 
 #### Fixes
