@@ -13,6 +13,6 @@ namespace Ami.BroAudio.Runtime
         public float TrackVolumeCurrent;
         public float TrackVolumeRemaining;
         public Ease TrackVolumeEase;
-        public float Pitch;
+        public float? Pitch;
     }
 }

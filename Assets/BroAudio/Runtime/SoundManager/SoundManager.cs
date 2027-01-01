@@ -60,8 +60,8 @@ namespace Ami.BroAudio.Runtime
 
         [SerializeField] AudioPlayer _audioPlayerPrefab = null;
         private AudioPlayerObjectPool _audioPlayerPool = null;
-        private ObjectPool<AudioMixerGroup> _audioTrackPool = null;
-        private ObjectPool<AudioMixerGroup> _dominatorTrackPool = null;
+        private AudioTrackObjectPool _audioTrackPool = null;
+        private AudioTrackObjectPool _dominatorTrackPool = null;
 
         [SerializeField] AudioMixer _broAudioMixer = null;
 
@@ -73,6 +73,7 @@ namespace Ami.BroAudio.Runtime
         private EffectAutomationHelper _dominatorAutomationHelper = null;
         private Dictionary<SoundID, AudioPlayer> _combFilteringPreventer = null;
         private Coroutine _masterVolumeCoroutine;
+        private WaitForEndOfFrame _waitForAudioMixerParametersAvailable = new WaitForEndOfFrame();
 
         // Tracking for loaded addressable entities
         private Dictionary<SoundID, double> _loadedEntityLastPlayedTime = new Dictionary<SoundID, double>();
@@ -86,6 +87,7 @@ namespace Ami.BroAudio.Runtime
 
         internal double ScheduledPlaybackWarmUpTime { get; private set; } = AudioConstant.MixerWarmUpTime;
         public AudioMixer AudioMixer => _broAudioMixer;
+        WaitForEndOfFrame IAudioMixerPool.WaitForAudioMixerInitialization => _waitForAudioMixerParametersAvailable;
 
         private void Awake()
         {
@@ -106,8 +108,8 @@ namespace Ami.BroAudio.Runtime
             AudioMixerGroup[] mixerGroups = _broAudioMixer.FindMatchingGroups(GenericTrackName);
             AudioMixerGroup[] dominatorGroups = _broAudioMixer.FindMatchingGroups(DominatorTrackName);
             
-            _audioTrackPool = new AudioTrackObjectPool(mixerGroups);
-            _dominatorTrackPool = new AudioTrackObjectPool(dominatorGroups, true);
+            _audioTrackPool = new AudioTrackObjectPool(_broAudioMixer, mixerGroups);
+            _dominatorTrackPool = new AudioTrackObjectPool(_broAudioMixer, dominatorGroups, true);
 
             InitBank();
             _automationHelper = new EffectAutomationHelper(this, _broAudioMixer);
@@ -117,6 +119,13 @@ namespace Ami.BroAudio.Runtime
             // Start the coroutine to cleanup unused loaded addressable entities
             _addressableCleanupCoroutine = StartCoroutine(AddressableCleanupRoutine());
 #endif
+        }
+
+        private void Start()
+        {
+            _waitForAudioMixerParametersAvailable = null;
+            _audioTrackPool?.RestIdleTracks();
+            _dominatorTrackPool?.RestIdleTracks();
         }
 
         private void CacheScheduledPlaybackWarmUpTime()
@@ -186,12 +195,14 @@ namespace Ami.BroAudio.Runtime
 
         private void SetMasterVolume(float targetVol, float fadeTime)
         {
+            // Even if the volume is already at the target: a running fade would move it away again.
+            this.SafeStopCoroutine(_masterVolumeCoroutine);
 #if UNITY_WEBGL
             if (!Mathf.Approximately(WebGLMasterVolume, targetVol))
             {
                 if (fadeTime > 0f)
                 {
-                    this.StartCoroutineAndReassign(SetMasterVolume(WebGLMasterVolume, targetVol, fadeTime), ref _masterVolumeCoroutine);
+                    _masterVolumeCoroutine = StartCoroutine(SetMasterVolume(WebGLMasterVolume, targetVol, fadeTime));
                 }
                 else
                 {
@@ -235,7 +246,7 @@ namespace Ami.BroAudio.Runtime
 
                 if(fadeTime != 0f)
                 {
-                    this.RestartCoroutine(SetMasterVolume(currentVol, targetVol, fadeTime), ref _masterVolumeCoroutine);
+                    _masterVolumeCoroutine = StartCoroutine(SetMasterVolume(currentVol, targetVol, fadeTime));
                 }
                 else
                 {
@@ -380,10 +391,10 @@ namespace Ami.BroAudio.Runtime
             return false;
         }
 
-        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType) => trackType switch
+        AudioMixerGroup IAudioMixerPool.GetTrack(AudioTrackType trackType, IdleTrackState startState) => trackType switch
         {
-            AudioTrackType.Generic => _audioTrackPool.Extract(),
-            AudioTrackType.Dominator => _dominatorTrackPool.Extract(),
+            AudioTrackType.Generic => _audioTrackPool.Extract(startState),
+            AudioTrackType.Dominator => _dominatorTrackPool.Extract(startState),
             _ => null,
         };
 
@@ -418,10 +429,11 @@ namespace Ami.BroAudio.Runtime
         void IAudioMixerPool.ReturnPlayer(AudioPlayer player)
         {
             RemoveFromPreventer(player);
+            _pendingPlays.Remove(player);
             _audioPlayerPool.Recycle(player);
         }
 
-        private IReadOnlyList<AudioPlayer> GetCurrentAudioPlayers()
+        internal IReadOnlyList<AudioPlayer> GetCurrentAudioPlayers()
         {
             return _audioPlayerPool.GetCurrentAudioPlayers();
         }

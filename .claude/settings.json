@@ -2,16 +2,15 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|Bash",
         "hooks": [
-          { "type": "command", "command": "node .claude/hooks/block-autogen-edits.cjs" },
           { "type": "command", "command": "node .claude/hooks/protect-project-config.cjs" }
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "Write",
+        "matcher": "Write|Bash",
         "hooks": [
           { "type": "command", "command": "node .claude/hooks/generate-meta.cjs" }
         ]

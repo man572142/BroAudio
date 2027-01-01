@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TODO: two to four words</title>
+<meta name="claude:search" content="TODO: two to four plain sentences on what the page shows, what a reader does in it and how it looks.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#eceaf4);--soft:light-dark(#5a5a66,#a5a6b8);--line:light-dark(#d9d9e0,#2b2d40);--field:light-dark(#f3f3f7,#171927);--blue:light-dark(#1d2bd8,#8f9bff);--red:light-dark(#c8281a,#ff7d6b);--redbg:light-dark(#fde8e4,#3a1a1c);--mark:light-dark(#dcdce6,#2c2f45);--redmark:light-dark(#f8cfc8,#54262a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+header,section,footer{padding:clamp(28px,4vw,56px) max(5vw,16px,(100vw - 1080px)/2)}
+section,footer{border-top:1px solid var(--line)}
+h1,h2{font-weight:600;line-height:1.12;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,4.6vw,44px)}h2{font-size:clamp(23px,3vw,30px)}
+p{margin:12px 0 0;max-width:68ch}
+a{color:var(--blue)}
+code,pre{font:14px/1.6 ui-monospace,Consolas,monospace}
+code{overflow-wrap:anywhere}
+pre{margin:18px 0 0;padding:12px 14px;background:var(--field);border-radius:6px;overflow-x:auto}
+.map{margin-top:28px;border-top:2px solid var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(var(--n),minmax(0,1fr));gap:4px;padding:4px 0;border-bottom:1px solid var(--line);align-items:stretch}
+.row>*{padding:7px 8px;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.row a{font-weight:600;padding-left:0;font-size:15px;align-self:center}
+.row b{font-weight:600}
+.bad{background:var(--redbg);color:var(--red)}
+.ok{color:var(--soft)}
+dl{display:grid;grid-template-columns:7.5em minmax(0,68ch);gap:10px 16px;margin:18px 0 0}
+dt{font-weight:600}dd{margin:0}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+button{font:600 15px/1.2 system-ui,"Segoe UI",sans-serif;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:22px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pick [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.lane{margin-top:22px;--c:var(--blue);--m:var(--mark)}
+.lane.bad{--c:var(--red);--m:var(--redmark);background:none;color:inherit}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.head div{flex:1 1 260px}
+.head strong{display:block;color:var(--c)}
+.head span{font-size:14px;color:var(--soft)}
+.head .on{background:var(--c);border-color:var(--c);color:var(--bg)}
+canvas{display:block;width:100%;height:120px;margin-top:10px;background:var(--field);border-radius:6px;color:var(--c)}
+img{display:block;max-width:100%;margin-top:10px;border-radius:6px}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:4px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 48px}
+ol{padding-left:1.2em;margin:12px 0 0}
+li{margin-top:6px}
+@media(max-width:680px){.row{grid-template-columns:repeat(var(--n),minmax(0,1fr))}.row a{grid-column:1/-1;padding:6px 0 0}.row .corner{display:none}.row>*{padding:6px;font-size:13px}dl{grid-template-columns:minmax(0,1fr);gap:2px}dd{margin-bottom:10px}}
+</style>
+</head>
+<body>
+<header>
+<h1>TODO: the subject</h1>
+<p>TODO: the conclusion. What to act on first, what is new and what is older.</p>
+<div class="map" id="map"></div>
+</header>
+<main id="cases"></main>
+<footer>
+<div class="two">
+<div><h2>Trigger them yourself</h2>
+<ol>
+<li>Open TODO: the worktree or branch in TODO: the Unity version.</li>
+<li>Open <code>Assets/ShowMe/Generated/ShowMe.unity</code>. If it isn’t there, run Tools &gt; Show Me &gt; Build Demo.</li>
+<li>Enter Play Mode and pick a case on the left.</li>
+<li>Press Play live. It makes the calls shown on screen, then draws and measures what came out. Replay at 1/4 speed helps with short faults.</li>
+</ol></div>
+<div><h2>How these were recorded</h2>
+<p>The recordings are the final mix of the demo scene, as its listener hears it.</p>
+<ul id="setup"></ul></div>
+</div>
+</footer>
+<script src="versions.js"></script>
+<script src="cases.js"></script>
+<!-- recordings -->
+<script>
+{
+const {versions:V,reference:REF,cases}=self.PAGE,O='OK';
+const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>r.querySelectorAll(q);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),rich=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+const issues=c=>c.runs.map((r,k)=>({...r,k})).filter(r=>r.cells);
+const isBad=(run,v)=>run.cells?.[v]!=null&&run.cells[v]!==O;
+
+$('#map').style.setProperty('--n',V.length);
+$('#map').innerHTML=`<div class="row"><span class="corner"></span>${V.map(v=>`<b>${esc(v[1])}</b>`).join('')}</div>`+cases.map((c,i)=>issues(c).map((r,n,all)=>`<div class="row"><a href="#case-${i+1}">${i+1}. ${esc(c.title)}${all.length>1?`, ${esc(r.name)}`:''}</a>${V.map(([v])=>`<span class="${isBad(r,v)?'bad':'ok'}">${esc(r.cells[v]??'Not tested')}</span>`).join('')}</div>`).join('')).join('');
+
+const lane=(c,i,run,k)=>`<div class="lane" data-case="${i}" data-run="${k}"><div class="head">${c.visual?'':`<button class="play" data-rate="1" aria-label="Play ${esc(run.name)}">Play</button><button class="play" data-rate=".25" aria-label="Play ${esc(run.name)} at quarter speed">¼ speed</button>`}<div><strong>${run.cells?'Result':'Reference'}: ${esc(run.name)}</strong><span class="info"></span></div></div>${c.visual?`<img alt="${esc(run.name)}">`:'<canvas role="img"></canvas><div class="axis"><span></span><span></span></div>'}</div>`;
+const facts=[['When','when'],['What you hear','hear'],['What you see','see'],['Why','why'],['Status','status'],['Workaround','workaround']];
+$('#cases').innerHTML=cases.map((c,i)=>{const lanes=ref=>c.runs.map((r,k)=>!r.cells===ref?lane(c,i,r,k):'').join('');
+  const first=V.find(([v])=>issues(c).some(r=>isBad(r,v)))??V[0];
+  return `<section id="case-${i+1}"><h2>${i+1}. ${esc(c.title)}</h2>
+<dl>${facts.filter(f=>c[f[1]]).map(f=>`<dt>${f[0]}</dt><dd>${rich(c[f[1]])}</dd>`).join('')}</dl>
+<pre>${esc(c.code)}</pre>
+${lanes(true)}
+<div class="pick" role="group" aria-label="Version for case ${i+1}">${V.map(v=>`<button data-v="${esc(v[0])}" aria-pressed="${v===first}">${esc(v[1])}</button>`).join('')}</div>
+${lanes(false)}</section>`}).join('');
+$('#setup').innerHTML=V.map(([v,name])=>{const m=RECORDED[v];return `<li>${esc(name)}: Unity ${esc(m.unity)}, ${m.frameRate} fps, a ${m.bufferSize}-sample buffer at ${m.sampleRate/1000} kHz (${(m.bufferSize/m.sampleRate*1000).toFixed(0)} ms).</li>`}).join('');
+
+// Recordings, one file per version, loaded when first needed.
+const loads={},pcm={};
+const load=v=>self.REC?.[v]?Promise.resolve():loads[v]??=new Promise((ok,no)=>{const s=document.createElement('script');s.src=`rec-${v}.js`;s.onload=ok;s.onerror=()=>{delete loads[v];no()};document.head.append(s)});
+const get=async(v,key)=>{await load(v);const id=v+'/'+key;if(!pcm[id]){const r=REC[v][key],b=atob(r.a??''),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);pcm[id]={...r,x:Float32Array.from(new Int16Array(u.buffer),s=>s/32767)}}return pcm[id]};
+
+const state=el=>{const i=+el.dataset.case,c=cases[i],k=+el.dataset.run,run=c.runs[k];
+  const v=run.cells?$('.pick [aria-pressed=true]',el.closest('section')).dataset.v:c.reference??REF;
+  return {c,run,v,key:`${i+1}-${k}`,rate:RECORDED[v].rate}};
+// One scale per case, so that its waveforms can be compared: twice the level of a full-volume sound, or more if one is louder.
+const scale=el=>Math.max(...V.map(([v])=>Math.max(2*RECORDED[v].fullLevel,RECORDED[v].peaks[el.dataset.case]??0)));
+// The part to draw, in seconds: all of it, {from,to}, or {mark,before,after} around a mark of the demo.
+const range=(c,d,rate)=>{const z=c.zoom,all=d.x.length/rate;if(!z)return [0,all];
+  if(z.mark==null)return [z.from??0,z.to??all];
+  const at=d.m.find(m=>m.label===z.mark)?.at??0;return [at-(z.before??0),at+(z.after??1)]};
+
+const draw=async(el,head)=>{
+  const {c,run,v,key,rate}=state(el),info=$('.info',el),name=(V.find(q=>q[0]===v)??[v,v])[1];let d;
+  try{d=await get(v,key)}catch{info.textContent='The recording didn’t load.';return}
+  if(state(el).v!==v)return;
+  const bad=isBad(run,v);el.classList.toggle('bad',bad);
+  const text=`${run.cells?'':`Recorded on ${name}. `}Measured: ${d.r}${d.n>1?`. The middle one of ${d.n} takes.`:'.'}${run.cells?.[v]===O?' No issue here.':''}`;
+  info.textContent=text;
+  const img=$('img',el);
+  if(img){const f=`shot-${v}-${key}.png`;img.src=self.FILES?.[f]??f;return}
+  const cv=$('canvas',el),ax=$$('.axis span',el),w=cv.clientWidth,h=cv.clientHeight,k=devicePixelRatio||1,g=cv.getContext('2d');
+  cv.width=w*k;cv.height=h*k;g.scale(k,k);cv.setAttribute('aria-label',text);
+  const [t0,t1]=range(c,d,rate),n=(t1-t0)*rate,a=t0*rate,mid=h/2,amp=(mid-2)/scale(el),X=t=>(t-t0)/(t1-t0)*w;
+  const ink=getComputedStyle(document.body).color,wave=getComputedStyle(cv).color,mark=tone(el,'--m');
+  d.m.forEach(m=>{g.fillStyle=m.seconds?mark:ink;g.fillRect(X(m.at),0,m.seconds?Math.max(3,X(m.at+m.seconds)-X(m.at)):1,m.seconds?h:12)});
+  g.fillStyle=wave;
+  // Zoomed out, a column covers at least one cycle of a low tone, so that the outline is the level and not the wave.
+  const wide=n/w>4&&t1-t0>.3,min=wide?.005*rate:0;
+  for(let p=0;p<w;p++){const f=Math.floor(a+p*n/w),t=Math.max(f+1,Math.floor(a+(p+1)*n/w),f+min);let lo=1,hi=-1;
+    for(let i=f-(wide?0:1);i<t;i++){const s=d.x[i]??0;if(s<lo)lo=s;if(s>hi)hi=s}
+    if(wide){hi=Math.max(hi,-lo);lo=-hi}
+    g.fillRect(p-.25,mid-hi*amp-.6,1.5,(hi-lo)*amp+1.2)}
+  g.fillStyle=ink;g.font='13px system-ui,sans-serif';
+  d.m.forEach((m,i)=>{const x=X(m.at),right=x>w-110;if(x<0||x>w)return;g.textAlign=right?'right':'left';g.fillText(m.label,x+(right?-4:4),i%2?h-6:14)});
+  if(head!=null)g.fillRect(X(head),0,2,h);
+  const ms=t1-t0<1;ax[0].textContent=ms?'0 ms':'0 s';ax[1].textContent=ms?Math.round((t1-t0)*1000)+' ms':(t1-t0).toFixed(1)+' s'};
+const tone=(el,name)=>{const e=document.createElement('i');e.style.color=`var(${name})`;el.append(e);const c=getComputedStyle(e).color;e.remove();return c};
+
+const ro=new ResizeObserver(es=>es.forEach(e=>draw(e.target)));
+const near=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){near.unobserve(e.target);ro.observe(e.target);e.target.dataset.seen=1}}),{rootMargin:'600px'});
+$$('.lane').forEach(e=>near.observe(e));
+const redraw=()=>$$('.lane[data-seen]').forEach(e=>draw(e));
+const theme=new MutationObserver(redraw);theme.observe(document.documentElement,{attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redraw);
+
+let ctx,now;
+const stop=()=>{if(!now)return;const n=now;now=null;cancelAnimationFrame(n.raf);n.src.onended=null;try{n.src.stop()}catch{}n.btn.classList.remove('on');n.btn.textContent=n.label;draw(n.el)};
+const play=async btn=>{
+  const el=btn.closest('.lane'),again=now?.btn===btn;stop();if(again)return;
+  ctx??=new AudioContext();if(ctx.state!=='running')ctx.resume();
+  const {v,key,rate}=state(el);let d;try{d=await get(v,key)}catch{return draw(el)}
+  if(now)stop();
+  const buf=ctx.createBuffer(1,d.x.length,rate);buf.copyToChannel(d.x,0);
+  const src=ctx.createBufferSource(),g=ctx.createGain(),speed=+btn.dataset.rate;src.buffer=buf;src.playbackRate.value=speed;g.gain.value=Math.min(1.8,.95/scale(el));src.connect(g).connect(ctx.destination);
+  const t0=ctx.currentTime;src.start();now={src,btn,el,label:btn.textContent};btn.classList.add('on');btn.textContent='Stop';
+  const me=now,tick=()=>{if(now!==me)return;draw(el,(ctx.currentTime-t0)*speed);me.raf=requestAnimationFrame(tick)};tick();src.onended=stop};
+document.addEventListener('click',e=>{
+  const p=e.target.closest('.play'),b=e.target.closest('.pick button');
+  if(p)play(p);
+  if(b){stop();const s=b.closest('section');$$('.pick button',s).forEach(x=>x.setAttribute('aria-pressed',x===b));$$('.lane',s).forEach(x=>draw(x))}});
+}
+</script>
+</body>
+</html>

@@ -38,7 +38,7 @@ namespace Ami.BroAudio.Runtime
 
         public void Play()
         {
-            if (IsStopping || IsPausedBeforeStart || _pref.ScheduledStartTime > 0 || !ID.IsValid())
+            if (IsStopping || IsPausedBeforeStart || _pref.ScheduledStartTime > 0)
             {
                 return;
             }
@@ -69,7 +69,7 @@ namespace Ami.BroAudio.Runtime
 
         private IEnumerator PlayControl(IAudioPlaybackPref audioTypePref)
         {
-            if (!Mathf.Approximately(audioTypePref.Volume, DefaultTrackVolume) && !_audioTypeVolume.IsFading)
+            if (!_audioTypeVolume.IsFading)
             {
                 _audioTypeVolume.Complete(audioTypePref.Volume, false);
             }
@@ -113,9 +113,15 @@ namespace Ami.BroAudio.Runtime
                 AudioSource.timeSamples = GetSample(audioClip.frequency, _clip.StartPosition);
                 SetInitialPitch(_pref.Entity, audioTypePref);
                 SetSpatial(_pref);
-                SetupAudioTrack(audioTypePref);
             }
-            
+
+            // Must precede scheduling: a scheduled source starts on the audio thread, before any frame notices.
+            if (isMusicPlayer || _pref.IsHandoverFromBGM)
+            {
+                AudioSource.reverbZoneMix = 0f;
+                AudioSource.priority = AudioConstant.HighestPriority;
+            }
+
             bool clipVolumeReady = !isMusicPlayer || !musicPlayer.NeedTransition;
             if (clipVolumeReady)
             {
@@ -125,19 +131,25 @@ namespace Ami.BroAudio.Runtime
             ResolveScheduledTiming(isResuming, out double endDspTime);
             _playbackEndDspTime = endDspTime;
 
+            // The frame that notices a scheduled moment is late for it, by a different amount each time. Two sounds that
+            // cross-fade at that moment only stay together if each fade makes up for its own delay.
+            float fadeInDelay = 0f;
             if (!isResuming)
             {
-                SchedulePlayback();
-                if (_secondsUntilScheduledStart > 0)
+                if (_pref.ScheduledStartTime > 0)
                 {
-                    yield return WaitForScheduledStartTime();
+                    SetupAudioTrack(audioTypePref);
+                }
+                SchedulePlayback();
+                while (AudioSettings.dspTime < _pref.ScheduledStartTime)
+                {
+                    yield return null;
+                    fadeInDelay = (float)(AudioSettings.dspTime - _pref.ScheduledStartTime);
                 }
             }
 
             if (isMusicPlayer)
             {
-                AudioSource.reverbZoneMix = 0f;
-                AudioSource.priority = AudioConstant.HighestPriority;
                 musicPlayer.DoTransition(ref _pref);
                 if (!clipVolumeReady)
                 {
@@ -146,18 +158,22 @@ namespace Ami.BroAudio.Runtime
                 while (musicPlayer.IsWaitingForTransition)
                 {
                     yield return null;
+                    fadeInDelay = 0f;
                 }
             }
 
             // On resume, start is past — UnPause (via StartPlaying) restores playback without rewinding; re-arm the rebased end time after.
-            if (isResuming || _pref.ScheduledStartTime <= 0)
-            {
-                StartPlaying();
-            }
-
             if (isResuming)
             {
+                StartPlaying();
+                // Replace the provisional rebased end (see RebaseScheduleAfterPause) now that the source is un-paused.
+                RecalculateScheduledEndTime();
                 ScheduleEndTime();
+            }
+            else if (_pref.ScheduledStartTime <= 0)
+            {
+                SetupAudioTrack(audioTypePref);
+                StartPlaying();
             }
 
             if (!HasStartedPlaying)
@@ -170,7 +186,7 @@ namespace Ami.BroAudio.Runtime
             
             if (_pref.TryGetFadeIn(_clip.FadeIn, out var fadeIn, out var fadeInEase))
             {
-                _clipVolume.Fade(fadeIn, fadeInEase, _onUpdate, (IAudioPlayer)this);
+                _clipVolume.Fade(fadeIn, fadeInEase, _onUpdate, (IAudioPlayer)this, fadeInDelay);
                 while (_clipVolume.IsFading)
                 {
                     yield return null;
@@ -184,16 +200,18 @@ namespace Ami.BroAudio.Runtime
                     _pref.ApplySeamlessFade();
                 }
 
-                this.RestartCoroutine(ScheduleNextPlayback(endDspTime), ref _handoverScheduleCoroutine);
+                this.RestartCoroutine(ScheduleNextPlayback(), ref _handoverScheduleCoroutine);
             }
 
+            // Re-read _playbackEndDspTime every frame from here on — a mid-play pitch change recomputes it.
             if (_pref.TryGetFadeOut(_clip.FadeOut, out float fadeOut, out var fadeOutEase))
             {
-                double fadeOutDspTime = endDspTime - fadeOut;
-                while (AudioSettings.dspTime < fadeOutDspTime)
+                float fadeOutDelay = 0f;
+                while (AudioSettings.dspTime < _playbackEndDspTime - fadeOut)
                 {
                     yield return null;
                     _onUpdate?.Invoke(this);
+                    fadeOutDelay = (float)(AudioSettings.dspTime - (_playbackEndDspTime - fadeOut));
                 }
 
                 if (_pref.IsLoop(LoopType.SeamlessLoop))
@@ -202,7 +220,7 @@ namespace Ami.BroAudio.Runtime
                 }
 
                 _clipVolume.SetTarget(0f);
-                _clipVolume.Fade(fadeOut, fadeOutEase, _onUpdate, (IAudioPlayer)this);
+                _clipVolume.Fade(fadeOut, fadeOutEase, _onUpdate, (IAudioPlayer)this, fadeOutDelay);
                 while (_clipVolume.IsFading)
                 {
                     yield return null;
@@ -215,7 +233,7 @@ namespace Ami.BroAudio.Runtime
             }
             else
             {
-                while (AudioSettings.dspTime < endDspTime)
+                while (AudioSettings.dspTime < _playbackEndDspTime)
                 {
                     yield return null;
                     _onUpdate?.Invoke(this);
@@ -246,21 +264,27 @@ namespace Ami.BroAudio.Runtime
             _stopMode = default;
         }
 
+        /// <summary>
+        /// Call right before the source starts, once the starting volume is known: the track is chosen by it.
+        /// </summary>
         private void SetupAudioTrack(IAudioPlaybackPref audioTypePref)
         {
+#if !UNITY_WEBGL
+            ReturnTrack(); // A sound paused before its scheduled start is set up again with its track still in hand.
+#endif
             if (IsDominator)
             {
                 TrackType = AudioTrackType.Dominator;
             }
+            else
+            {
+                CurrentActiveTrackEffects |= audioTypePref.EffectType;
+            }
 
 #if !UNITY_WEBGL
-            AudioTrack = MixerPool.GetTrack(TrackType);
+            TryBorrowTrack();
+            UpdateVolume(true);
 #endif
-
-            if (!IsDominator)
-            {
-                SetTrackEffect(audioTypePref.EffectType, SetEffectMode.Add);
-            }
         }
         
         private void SetupClipVolume()
@@ -284,7 +308,8 @@ namespace Ami.BroAudio.Runtime
             double warmUpTime = isFirstLoopIteration ? SoundManager.Instance.ScheduledPlaybackWarmUpTime : 0d;
             double startBaseTime = _pref.ScheduledStartTime > 0 ? _pref.ScheduledStartTime : AudioSettings.dspTime + warmUpTime;
             double pitchAdjustedDuration = PitchAdjusted(_clip.GetPlayableDuration(), AudioSource.pitch);
-            endDspTime = _pref.ScheduledEndTime > 0 ? _pref.ScheduledEndTime : startBaseTime + pitchAdjustedDuration;
+            bool isDerivedFromClip = _pref.ScheduledEndTime <= 0;
+            endDspTime = isDerivedFromClip ? startBaseTime + pitchAdjustedDuration : _pref.ScheduledEndTime;
             if (isFirstLoopIteration)
             {
                 _pref.ScheduledStartTime = startBaseTime;
@@ -294,39 +319,47 @@ namespace Ami.BroAudio.Runtime
             {
                 _pref.ScheduledEndTime = endDspTime;
             }
+            if (isDerivedFromClip)
+            {
+                _isEndTimeDerivedFromClip = true;
+            }
         }
 
-        private IEnumerator ScheduleNextPlayback(double endDspTime, bool isEnd = false)
+        private IEnumerator ScheduleNextPlayback(bool isEnd = false)
         {
             var newPref = _pref;
             if (newPref.IsChainedMode())
             {
                 newPref.ChainedModeStage = isEnd ? PlaybackStage.End : PlaybackStage.Loop;
             }
-            
-            double pitchAdjustedDuration = PitchAdjusted(_clip.GetPlayableDuration(), AudioSource.pitch);
-            newPref.ScheduledStartTime = endDspTime;
-            newPref.ScheduledEndTime = endDspTime + pitchAdjustedDuration;
+
+            // Consume the fade-out override on the copied pref up front (so it isn't consumed twice),
+            // but bake the handover times only after the wait — a mid-play pitch change moves the seam.
+            double seamlessFadeOut = 0d;
             if (!isEnd && _pref.IsLoop(LoopType.SeamlessLoop) && newPref.TryGetFadeOut(_clip.FadeOut, out float fadeOut, out _))
             {
-                newPref.ScheduledStartTime -= fadeOut;
-                newPref.ScheduledEndTime -= fadeOut;
+                seamlessFadeOut = fadeOut;
             }
 
             bool changePerLoop = _pref.Entity.Flags.Contains(AudioEntityFlag.ChangeClipPerLoop);
             bool needNewClip = changePerLoop
                             || (_pref.IsChainedMode() && (isEnd || _pref.ChainedModeStage == PlaybackStage.Start));
-            if (needNewClip)
+
+            if (!isEnd)
             {
-                // Reset so the new player can recalculate against its picked clip's duration.
-                newPref.ScheduledEndTime = 0;
+                double warmUpTime = SoundManager.Instance.ScheduledPlaybackWarmUpTime;
+                while (AudioSettings.dspTime < _playbackEndDspTime - seamlessFadeOut - warmUpTime)
+                {
+                    yield return null;
+                }
             }
-            
-            var warmUpTime = isEnd ? 0d : SoundManager.Instance.ScheduledPlaybackWarmUpTime;
-            while (AudioSettings.dspTime < newPref.ScheduledStartTime - warmUpTime)
-            {
-                yield return null;
-            }
+
+            double rawStart = (isEnd ? AudioSettings.dspTime : _playbackEndDspTime) - seamlessFadeOut;
+            newPref.ScheduledStartTime = System.Math.Max(rawStart, AudioSettings.dspTime);
+            // Reset to 0 so the receiver derives the end from its own resolved pitch, avoiding both
+            // mid-fade bake mismatch and per-iteration pitch randomization disagreement.
+            newPref.ScheduledEndTime = 0;
+            newPref.IsHandoverFromBGM |= IsBGM;
 
             var handover = new PlaybackHandoverData()
             {
@@ -335,7 +368,7 @@ namespace Ami.BroAudio.Runtime
                 Clip = needNewClip ? null : _clip,
                 TrackEffect = CurrentActiveTrackEffects,
                 TrackVolume = _trackVolume.Target,
-                Pitch = StaticPitch,
+                Pitch = TargetPitch,
             };
 
             if (_trackVolume.IsFading)
@@ -356,7 +389,6 @@ namespace Ami.BroAudio.Runtime
                 return;
             }
 
-            ClearScheduleEndEvents();
             _instanceWrapper.UpdateInstance(_nextPlayer);
             _nextPlayer.SetInstanceWrapper(_instanceWrapper);
             _instanceWrapper = null;
@@ -372,6 +404,8 @@ namespace Ami.BroAudio.Runtime
         internal void ReceiveHandover(PlaybackHandoverData handover)
         {
             SetPlaybackData(handover.ID, handover.Pref, handover.Clip);
+            // Handover end times always come from a clip-duration computation (or 0 when a new clip is needed).
+            _isEndTimeDerivedFromClip = true;
             if (handover.TrackVolumeRemaining > 0f)
             {
                 _trackVolume.Resume(handover.TrackVolumeCurrent, handover.TrackVolume);
@@ -381,7 +415,10 @@ namespace Ami.BroAudio.Runtime
             {
                 _trackVolume.Complete(handover.TrackVolume);
             }
-            this.SetPitch(handover.Pitch);
+            if (handover.Pitch.HasValue)
+            {
+                this.SetPitch(handover.Pitch.Value);
+            }
             PlayInternal();
 #if !UNITY_WEBGL
             SetTrackEffect(handover.TrackEffect, SetEffectMode.Override);
@@ -462,7 +499,7 @@ namespace Ami.BroAudio.Runtime
             bool didHandoverToEnd = false;
             if (_instanceWrapper != null && _pref.CanHandoverToEnd())
             {
-                this.RestartCoroutine(ScheduleNextPlayback(AudioSettings.dspTime, isEnd: true), ref _handoverScheduleCoroutine);  // Start the next playback immediately
+                this.RestartCoroutine(ScheduleNextPlayback(isEnd: true), ref _handoverScheduleCoroutine);  // Start the next playback immediately
                 BeginHandover(isEnd: true);
                 // BeginHandover only nulls _instanceWrapper on success; the next player now owns onUpdate dispatch.
                 didHandoverToEnd = _instanceWrapper == null;
@@ -484,8 +521,9 @@ namespace Ami.BroAudio.Runtime
             bool hasExplicitOverride = _pref.HasFadeOutOverride;
             if (_pref.TryGetFadeOut(_clip.FadeOut, out float fadeOut, out var fadeOutEase))
             {
-                // After end-handover, the in-flight Fade captured the old player's _onUpdate before
-                // BeginHandover ran. Restart it with a null callback to keep the ce15a806 invariant.
+                // After end-handover the next player owns onUpdate dispatch, but the in-flight Fade captured this
+                // player's _onUpdate before BeginHandover ran. Restart it with a null callback so subscribers
+                // don't receive updates from both players.
                 if (_clipVolume.IsFadingOut && !hasExplicitOverride && !didHandoverToEnd)
                 {
                     while (_clipVolume.IsFading)
@@ -529,9 +567,15 @@ namespace Ami.BroAudio.Runtime
 
         private void EndPlaying()
         {
+            if (!IsActive)
+            {
+                return;
+            }
+
             PlaybackStartingTime = 0;
             _pauseDspTime = 0d;
             _playbackEndDspTime = 0d;
+            _isEndTimeDerivedFromClip = false;
             _stopMode = default;
             _pref = default;
             IsStopping = false;

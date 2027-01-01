@@ -1,26 +1,16 @@
 # BroAudio
 
-Audio middleware for Unity. The project under `Assets/BroAudio/` **is** the package — that subtree is exactly what consumers install, and it's effectively the whole codebase (the rest of `Assets/` holds only its `.meta`). It ships from one source down two channels: a UPM package (`com.ami.broaudio`) and a Unity Asset Store `.unitypackage`, exported via `PackageExporter` (gated behind `#if BroAudio_DevOnly`). Current version lives in `Assets/BroAudio/package.json`; user-facing changes are summarized in `Docs/RELEASE_NOTES.md`.
-
-This repo also holds the **GitBook documentation** at the repo root (`overview/`, `core-features/`, `designs/`, `tools/`, `reference/`, `others/`, plus `README.md` homepage and `SUMMARY.md` table of contents). Doc writing/updating happens on the `Docs` branch — see the Documentation section below.
-
-## Documentation (GitBook)
-The root-level markdown tree is a GitBook space kept in sync via Git Sync (bidirectional — GitBook may auto-commit edits made in its UI). Do doc work on the `Docs` branch.
-- Use the `edit-gitbook-documentation` skill for GitBook syntax: hints, tabs, steppers, cards, expandables, frontmatter, etc. Don't hand-author these blocks from memory.
-- `SUMMARY.md` is the navigation/table of contents. When adding, moving, or renaming a page, update `SUMMARY.md` to match — and never reference the same `.md` file twice (each page maps to one URL). `README.md` is the homepage.
-- Images live in `.gitbook/assets/`; reference them with relative paths. There is no `.gitbook.yaml` (default root layout).
-- Two distinct release-notes locations: `Docs/RELEASE_NOTES.md` (package changelog) vs `others/release-notes.md` (the GitBook page). They are not the same file.
+Audio middleware for Unity. The project under `Assets/BroAudio/` **is** the package — that subtree is exactly what consumers install, and it's effectively the whole codebase (the rest of `Assets/` holds only its `.meta`). It ships from one source down two channels: a UPM package (`com.ami.broaudio`) and a Unity Asset Store `.unitypackage`, exported via `PackageExporter` (gated behind `#if BroAudio_DevOnly`). Current version lives in `Assets/BroAudio/package.json`.
 
 ## Commands
-No CLI build/test pipeline — everything runs from the Unity Editor (Unity 6000.3).
+No CLI build pipeline — building, exporting, and authoring run from the Unity Editor.
 - Library Manager (primary authoring window): `Tools > BroAudio > Library Manager`
 - Preferences (feature toggles): `Tools > BroAudio > Preferences`
-- Tests: `Window > General > Test Runner` (Unity Test Framework). Tests, when present, live under `Assets/Tests/` — check that folder first; a branch may have none. CLI form: `Unity -batchmode -projectPath . -runTests -testPlatform PlayMode -testResults results.xml -quit`
 - Regenerate audio proxies: BroAudio Dev Tools window.
 - Player build / package export: `BroProjectBuilder.Build()` and `PackageExporter` in `Editor/DevTools/`.
 
 ## Tech Stack
-C#, Unity. Developed on Unity 6 (6000.3.9f1), but the distributed package declares a minimum of `2020.3` (`Assets/BroAudio/package.json`) — keep runtime code within that API floor rather than reaching for newer-Editor-only APIs.
+C#, Unity. Developed on Unity 6 (exact version in `ProjectSettings/ProjectVersion.txt`), but the distributed package declares a much older minimum (`unity` in `Assets/BroAudio/package.json`) — keep runtime code within that API floor rather than reaching for newer-Editor-only APIs.
 
 ## Assemblies
 Two assemblies; put new files (and their `using` directives) in the matching one:
@@ -48,6 +38,15 @@ Many classes are split by feature into suffixed files — most heavily `AudioPla
 - Behavior modes are layered via `AudioPlayerDecorator` subclasses (`MusicPlayer`, `DominatorPlayer`) — `AsBGM()`/`AsDominator()` attach a decorator, not inheritance. Clip selection is a strategy pattern under `Runtime/Utility/ClipSelection/`.
 - `BroAudioClip` is a **class** (not struct) with a public `Delay` field; `AudioPlayer._pref` is a `PlaybackPreference` struct.
 
+## Unity audio engine facts (empirical)
+Hand-verified engine behavior that shapes this codebase — where it conflicts with Unity's docs, trust these. Full notes in `.claude/rules/unity-audio-engine.md` (auto-loads when editing Runtime or test code).
+- `AudioSource.volume` is linear; only AudioMixer parameters take the dB/logarithmic conversion.
+- All play APIs (`Play`, `PlayOneShot`, `PlayScheduled`, `PlayDelayed`) share one mechanism and snapshot the clip at call time — clearing `clip` doesn't stop the voice, but other source operations still affect it. One voice per source, except `PlayOneShot`.
+- `PlayScheduled` needs `clip` assigned before the call, holds an AudioVoice from the call, and reports `isPlaying == true` immediately (as does `PlayDelayed`).
+- Seek by assigning `time`/`timeSamples`; re-calling `Play()` on a playing source resets to 0. After a clip finishes, `timeSamples` rests at the start sample, not 0.
+- `AudioMixer.SetFloat` silently fails in `Awake`/`OnEnable` on the first Play Mode frame, and crashes the engine if the parameter name is null.
+- Mixer level changes ramp over one DSP buffer (sends always, group volumes in newer Unity patches), so a sound must never move its track as it starts: `AudioTrackObjectPool` keeps idle tracks resting where sounds start (`IdleTrackState`), and the starting volume goes on `AudioSource.volume`.
+
 ## Logging & errors
 - Prefix every log with `Utility.LogTitle` (the `[BroAudio]` rich-text tag): `Debug.LogError(Utility.LogTitle + "...")`. Don't emit bare `Debug.Log*`.
 - There is one custom exception, `BroAudioException` — reuse it instead of adding new exception types. Throw only for genuine setup/programmer errors (e.g. uninitialized manager); for expected "not found / invalid" gameplay paths, log and return gracefully (often via a `TryGet*` bool pattern) rather than throwing.
@@ -68,12 +67,8 @@ Many classes are split by feature into suffixed files — most heavily `AudioPla
 ## Style
 Defer to `.editorconfig` (4-space indent, CRLF, no final newline; `_camelCase` private fields, `PascalCase` types/public fields, `I`-prefixed interfaces; explicit type over `var` for built-ins). Public serialized data prefers `[field: SerializeField] public T X { get; private set; }`.
 
-## Enforced by hooks (`.claude/settings.json`)
-These run automatically — don't restate them as rules, just know they'll block/act:
-- Hand-edits to Unity YAML assets (`.prefab`, `.unity`, `.asset`, `.mat`, `.controller`, `.anim`, `.playable`, `.mixer`, `.overrideController`) and `.meta` files are blocked.
-- Edits under `AutoGeneratedCode/` are blocked.
-- Edits to `ProjectSettings/` and `Packages/manifest.json` are blocked (shared config).
-- New `.cs` / `.asmdef` files get a `.meta` with a fresh GUID auto-generated on write.
+## Record files
+Only `Docs/Tests/TEST_FINDINGS.md`, `Docs/Tests/FIXED_ISSUES.md`, and `Docs/Tests/TEST_INVENTORY.md` may record point-in-time state — counts, run results, commit hashes, dates, finding status. Everything else (code comments, other docs, commit messages, memory) records principles, not state, and cites code by symbol, not line number.
 
 ## Boundaries
 - ✅ Always: read the governing `.asmdef` before editing files in that assembly so `using` directives match.
@@ -82,6 +77,5 @@ These run automatically — don't restate them as rules, just know they'll block
 
 ## Definition of Done
 1. No compiler errors in changed files (full verification requires the Unity Editor).
-2. New scripts have their paired `.meta` (the hook generates it; confirm in Unity on next refresh).
+2. Commit each new script together with its `.meta`.
 3. Addressables/Localization code compiles with those packages absent (stays behind the `#if`).
-4. All `.claude/settings.json` hooks pass.

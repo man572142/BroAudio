@@ -1,5 +1,6 @@
 ﻿namespace Ami.BroAudio.Editor
 {
+    // Serialized as raw ints in BroInstruction.asset: never renumber; a removed member leaves a gap.
     public enum Instruction
     {
         None = 0,
@@ -19,14 +20,14 @@
         AddTracksConfirmationDialog,
         AudioVoicesToolTip,
         BroVirtualToolTip,
-        PitchShiftingToolTip,
-        AudioFilterSlope,
+        AudioFilterSlope = 16,
         AlwaysPlayMusicAsBGM,
         GlobalPlaybackGroup,
         UpdateMode,
 
         // Clip Editor
         ClipEditorConfirmationDialog = 30,
+        ClipEditorLossySourceFormat,
 
         // EntityIssue
         EntityIssue_HasEmptyName = 100,
@@ -55,6 +56,9 @@
         LibraryManager_AddressableConversionTooltip,
         LibraryManager_NoLoopForChainedPlayMode,
         LibraryManager_ApplyDefaultLoopForChainedPlayMode,
+        LibraryManager_SearchNoResult,
+        LibraryManager_SearchTooltip,
+        LibraryManager_SearchByTypeTooltip,
 
         // Sound Volume
         SoundVolume_ApplyOnEnable = 400,
@@ -65,10 +69,37 @@
 
         // Sound Source
         SoundSource_PositionMode = 450,
+        SoundSource_PlayOnEnable,
+        SoundSource_OnlyPlayOnce,
+        SoundSource_StopOnDisable,
+        SoundSource_OverrideFadeOut,
+        SoundSource_OverridePlaybackGroup,
+        SoundSource_Delay,
 
         // Playback Group
         PlaybackGroup_Override = 500,
-        
+
+        // Issue Report
+        IssueReport_TypeTooltip = 600,
+        IssueReport_TitleTooltip,
+        IssueReport_DescriptionTooltip,
+        IssueReport_ExpectationTooltip,
+        IssueReport_ProblemSoundsTooltip,
+        IssueReport_TargetObjectTooltip,
+        IssueReport_IntegrationStyleTooltip,
+        IssueReport_ConsoleOutputTooltip,
+        IssueReport_AutoCollectTooltip,
+        IssueReport_CreateIssueHint,
+        IssueReport_MissingRequiredFields,
+        IssueReport_NoSoundsMatchedTarget,
+        IssueReport_NoBroAudioComponentsFound,
+        IssueReport_PrivacyNotice,
+        IssueReport_SavedNotification,
+        IssueReport_CopiedNotSavedNotification,
+        IssueReport_TypeTooltip_Editor,
+        IssueReport_TypeTooltip_PlayMode,
+        IssueReport_TypeTooltip_Build,
+
         // Others
         PlayDemo = 1000,
     }

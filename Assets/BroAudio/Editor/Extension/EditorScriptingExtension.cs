@@ -153,7 +153,7 @@ namespace Ami.Extension
         {
             if (!Mathf.Approximately(ratios.Sum(), 1))
             {
-                Debug.LogError("[Editor] Split ratio's sum should be 1");
+                Debug.LogError(BroAudio.Utility.LogTitle + "[Editor] Split ratio's sum should be 1");
                 return;
             }
 
@@ -164,7 +164,7 @@ namespace Ami.Extension
         {
             if(resultRects == null)
             {
-                Debug.LogError("Rects array is null!");
+                Debug.LogError(BroAudio.Utility.LogTitle + "Rects array is null!");
                 return;
             }
 
@@ -188,11 +188,16 @@ namespace Ami.Extension
         {
             if (!Mathf.Approximately(ratios.Sum(), 1))
             {
-                Debug.LogError("[Editor] Split ratio's sum should be 1");
+                Debug.LogError(BroAudio.Utility.LogTitle + "[Editor] Split ratio's sum should be 1");
                 return;
             }
 
-            resultRects ??= new Rect[ratios.Length];
+            if (resultRects == null)
+            {
+                Debug.LogError(BroAudio.Utility.LogTitle + "Rects array is null!");
+                return;
+            }
+
             for (int i = 0; i < resultRects.Length; i++)
             {
                 float offsetHeight = i == 0 || i == resultRects.Length - 1 ? gap : gap * 0.5f;
@@ -336,7 +341,7 @@ namespace Ami.Extension
             {
                 if (char.IsUpper(propertyName[0]))
                 {
-                    propertyName = propertyName.Replace(propertyName[0], propertyName[0].ToLower());
+                    propertyName = char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
                 }
                 return $"_{propertyName}";
 

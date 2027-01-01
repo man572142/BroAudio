@@ -13,9 +13,13 @@ namespace Ami.BroAudio.Runtime
         private FadeData _fadeInData;
         private FadeData _fadeOutData;
         private int _contextValue;
-        public string SequenceId { get; set; }
+        public string SequenceId { get; private set; }
         public double ScheduledStartTime { get; set; }
         public double ScheduledEndTime { get; set; }
+        /// <summary>
+        /// Tells the next player that it plays BGM: it is scheduled before the seam, where it receives the decorators.
+        /// </summary>
+        public bool IsHandoverFromBGM { get; set; }
 
         public PlaybackStage ChainedModeStage
         {
@@ -57,6 +61,7 @@ namespace Ami.BroAudio.Runtime
             SequenceId = null;
             ScheduledStartTime = 0;
             ScheduledEndTime = 0;
+            IsHandoverFromBGM = false;
             _position = Utility.GloballyPlayedPosition;
             _followTarget = null;
             _contextValue = GetContextValue(entity);
@@ -129,10 +134,20 @@ namespace Ami.BroAudio.Runtime
         {
             if (Entity.PlayMode != MulticlipsPlayMode.Velocity)
             {
-                Debug.LogError($"Cannot set velocity on [{Entity}] because it's not using VelocityPlayMode. (current : {Entity.PlayMode})");
+                Debug.LogError(Utility.LogTitle + $"Cannot set velocity on [{Entity}] because it's not using VelocityPlayMode. (current : {Entity.PlayMode})");
                 return;
             }
             _contextValue = velocity;
+        }
+
+        public void SetSequenceId(string sequenceId)
+        {
+            if (Entity.PlayMode != MulticlipsPlayMode.Sequence)
+            {
+                Debug.LogError(Utility.LogTitle + $"Cannot set sequence id on [{Entity}] because it's not using SequencePlayMode. (current : {Entity.PlayMode})");
+                return;
+            }
+            SequenceId = sequenceId;
         }
 
         public bool HasFollowTarget(out Transform target)
@@ -149,6 +164,13 @@ namespace Ami.BroAudio.Runtime
         
         public bool CanHandoverToLoop()
         {
+            // A default/reset pref (Entity == null) belongs to a torn-down player; it has nothing to hand
+            // over. This is reachable when pause/resume lets a recycled player fall into BeginHandover.
+            if (Entity == null)
+            {
+                return false;
+            }
+
             if (IsChainedMode() && (ChainedModeStage == PlaybackStage.End || ChainedModeStage == PlaybackStage.None))
             {
                 return false;
@@ -158,12 +180,17 @@ namespace Ami.BroAudio.Runtime
 
         public bool CanHandoverToEnd()
         {
-            if (!IsChainedMode() || 
+            if (Entity == null)
+            {
+                return false;
+            }
+
+            if (!IsChainedMode() ||
                 (Entity is AudioEntity entity && entity.Clips.Length < (int)PlaybackStage.End))
             {
                 return false;
             }
-            
+
             return ChainedModeStage != PlaybackStage.End && ChainedModeStage != PlaybackStage.None;
         }
 
