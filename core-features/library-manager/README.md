@@ -37,6 +37,15 @@ The library is primarily composed of two data structures: **Asset** and **Entity
 
 Asset is a [ScriptableObject](https://docs.unity3d.com/Manual/class-ScriptableObject.html) that contains a collection of Entities. You can group commonly used sounds together in the same Asset. As you can see in the diagram above, all sounds related to the "Player" are stored within the Player Asset.
 
+## Search
+
+Type in the search bar above the asset list to find entities across all your assets. The search is fuzzy and ignores spaces, and the results are grouped by asset.
+
+* **By entity name:** This is the default.
+* **By clip name:** Click the filter-by-type button next to the search bar, or type `t:AudioClip` along with your search text.
+
+Press **Esc** in the search bar to clear the search.
+
 ## **Entity**
 
 An Entity represents a single sound, so when it is played, only one AudioClip from its [ClipList](design-the-sound/#clip-list) will be played. Here, we set which AudioClip it should play, how it should be played, and what kind of characteristic it will have during playback.

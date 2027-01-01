@@ -34,6 +34,8 @@ This could help you edit the audio file permanently in Unity. So you don't need 
 
 Select an audio clip to start editing. Click <mark style="background-color:orange;">Save</mark> to export the edited clip and replace the original file. Click <mark style="background-color:green;">Save As</mark> to export the edited clip as a new file.
 
+A new file created with <mark style="background-color:green;">Save As</mark> gets the original clip's default import settings, so you don't have to set them up again. Platform-specific overrides are not copied.
+
 ## Parameters
 
 ### Playback Position (in seconds)

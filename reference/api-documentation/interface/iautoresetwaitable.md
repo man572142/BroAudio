@@ -27,8 +27,8 @@ description: The return value of the SetEffect() API
 
 private IEnumerator SetUnderWaterEffect()
 {
-    yield return BroAudio.SetEffect(Effect.LowPass())
-                        .WaitWhile(() => _isUnderWater = true);
+    yield return BroAudio.SetEffect(Effect.LowPass(500f))
+                        .While(() => _isUnderWater);
 }
 </code></pre>
 

@@ -60,7 +60,10 @@ If you've changed the Max Real Voices in [Project Settings](https://docs.unity3d
 
 <figure><img src="../.gitbook/assets/MatchAudioTrack.png" alt=""><figcaption></figcaption></figure>
 
+### Settings BroAudio Manages
 
+* **Auto Mixer Suspend** is disabled on the BroAudioMixer, and you should keep it that way. A suspended mixer fades in the first sound that wakes it, which swallows that sound's attack. Upgrading from a version older than 3.3.1 turns this setting off in your existing mixer.
+* **The volume and Effect send level of the generic and dominator tracks** are set by BroAudio at runtime, so any values you set on them manually are overwritten.
 
 ### There are bugs in Unity Audio Mixer (But don't worry about them!)
 

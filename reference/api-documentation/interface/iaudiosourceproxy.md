@@ -14,6 +14,10 @@ This proxy represents the AudioSource component on the AudioPlayer. It allows yo
 
 [see the full list of the supported APIs](../../unity-api-integration.md)
 
+{% hint style="warning" %}
+Don't use `AudioSource.volume` to read or change a player's volume. BroAudio splits the volume between the AudioSource and its mixer track, so this property holds only part of it. Use [`GetVolume()` and `SetVolume()`](iaudioplayer.md#ivolumesettable) instead.
+{% endhint %}
+
 ### Proxy? Why can't just give us the AudioSource directly?
 
 Since BroAudio utilized [object pooling](../../../core-features/audio-player/#object-pool), we need to reset the AudioSource to its default in order to recycle and reuse safely. There are 3 possible ways to do that:

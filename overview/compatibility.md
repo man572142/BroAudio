@@ -23,7 +23,7 @@ layout:
 
 ## Unity Version
 
-BroAudio works on Unity 2020.3+, including 2020.3, 2020.3, 2021, 2022, 2023 and Unity 6
+BroAudio works on Unity 2020.3+, including 2020.3, 2021, 2022, 2023 and Unity 6
 
 ## Platform
 
